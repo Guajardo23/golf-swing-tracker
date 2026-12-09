@@ -52,6 +52,12 @@
   #summaryTable th { text-align:right; }
   #summaryTable th:first-child, #summaryTable td:first-child { text-align:left; padding-left:0; }
   #summaryTable td.v { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
+  #summaryTable .tgt, .stats .tgt { display:block; font-size:11px; font-weight:400; color:var(--dim); }
+  .good { color:#3ddc84; background:rgba(61,220,132,.12); }
+  .near { color:#ffc145; background:rgba(255,193,69,.12); }
+  .off { color:#ff6b6b; background:rgba(255,107,107,.12); }
+  .stats b { padding:0 6px; border-radius:4px; text-align:right; }
+  .legend-colors span { padding:1px 6px; border-radius:4px; margin-right:6px; }
   #summaryTable th button { background:none; border:none; color:var(--accent); padding:0; font-weight:600; text-decoration:underline; }
   .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:6px 16px; margin-top:10px; }
   .stats div { border-bottom:1px solid var(--line); padding:3px 0; display:flex; justify-content:space-between; gap:8px; }
@@ -111,6 +117,7 @@
       <h2>Swing summary</h2>
       <table id="summaryTable"></table>
       <div class="stats" id="summaryStats"></div>
+      <div class="note legend-colors"><span class="good">In tour range</span><span class="near">Close</span><span class="off">Outside</span>Targets come from published tour 3D data. This app tends to read turn lower than 3D systems, so treat turn colors as a guide.</div>
       <div class="note" id="summaryNote"></div>
     </div>
   </section>
@@ -683,6 +690,25 @@ const SUMMARY_ROWS = [
   ["spine", "Spine tilt", fmtDeg],
 ];
 
+// Target ranges [low, high, closeMargin] from published tour data (sources in README.md).
+const TARGETS = {
+  top: { shoulderTurn: [-105, -80, 15], hipTurn: [-55, -35, 10], xFactor: [35, 55, 10], hipSway: [-1.7, 0.5, 1], chestLift: [-2.5, 0, 1], hipLift: [-2, 0, 1] },
+  transition: { xFactor: [40, 60, 10] },
+  impact: { shoulderTurn: [20, 40, 10], hipTurn: [30, 45, 10], hipSway: [2.8, 6.2, 1.5], chestLift: [0, 1.5, 1], hipLift: [-0.5, 1, 1] },
+  stats: { maxChest: [-105, -80, 15], maxPelvis: [-55, -35, 10], tempo: [2.7, 3.3, 0.5], downswing: [0.2, 0.35, 0.1] },
+};
+const FACE_ON_ONLY = new Set(["shoulderTurn", "hipTurn", "xFactor", "hipSway", "maxChest", "maxPelvis"]);
+const rating = (v, t) => v == null || !t ? "" : v >= t[0] && v <= t[1] ? "good" : v >= t[0] - t[2] && v <= t[1] + t[2] ? "near" : "off";
+function targetFor(group, key) {
+  if (analysis?.shoulderWidth < 0.55 && FACE_ON_ONLY.has(key)) return null;   // down-the-line view
+  return TARGETS[group]?.[key] || null;
+}
+function ratedCell(value, target, fmt) {
+  const cls = rating(value, target);
+  const tgt = target ? `<span class="tgt">${fmt(target[0])} to ${fmt(target[1])}</span>` : "";
+  return `<td class="v ${cls}">${fmt(value)}${tgt}</td>`;
+}
+
 function resetAnalysis() {
   analysisToken++;
   analyzing = false;
@@ -867,20 +893,25 @@ function renderSummary() {
   $("phaseBar").hidden = false;
   $("summaryTable").innerHTML =
     `<tr><th></th>${SUMMARY_COLS.map(c => `<th><button data-phase="${c}">${PHASE_NAME[c]}</button></th>`).join("")}</tr>` +
-    SUMMARY_ROWS.map(([k, label, f]) => `<tr><td>${label}</td>${SUMMARY_COLS.map(c => `<td class="v">${f(a.M[P[c]]?.[k])}</td>`).join("")}</tr>`).join("");
+    SUMMARY_ROWS.map(([k, label, f]) => `<tr><td>${label}</td>${SUMMARY_COLS.map(c => ratedCell(a.M[P[c]]?.[k], targetFor(c, k), f)).join("")}</tr>`).join("");
   const order = a.seq.map(s => s.name);
   const ideal = order.join() === "Pelvis,Chest,Arms";
   const slow = +$("slowmo").value;
   const backswing = a.backswing / slow, downswing = a.downswing / slow;
-  const tempo = downswing > 0 ? (backswing / downswing).toFixed(1) : "—";
+  const tempo = downswing > 0 ? backswing / downswing : null;
+  const sec = v => `${v.toFixed(2)} s`, ratio = v => v == null ? "—" : `${v.toFixed(1)} : 1`;
+  const stat = (label, value, key, fmt) => {
+    const t = targetFor("stats", key);
+    return `<div><span>${label}</span><b class="${rating(value, t)}">${fmt(value)}${t ? `<span class="tgt">${fmt(t[0])} to ${fmt(t[1])}</span>` : ""}</b></div>`;
+  };
   $("summaryStats").innerHTML = [
-    ["Max chest turn (backswing)", fmtSigned(a.maxChest)],
-    ["Max pelvis turn (backswing)", fmtSigned(a.maxPelvis)],
-    ["Backswing time", `${backswing.toFixed(2)} s`],
-    ["Downswing time", `${downswing.toFixed(2)} s`],
-    ["Tempo (back : down)", `${tempo} : 1`],
-    ["Kinematic sequence (rough)", `${order.join(" → ")} ${ideal ? "✓" : "✗"}`],
-  ].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");
+    stat("Max chest turn (backswing)", a.maxChest, "maxChest", fmtSigned),
+    stat("Max pelvis turn (backswing)", a.maxPelvis, "maxPelvis", fmtSigned),
+    stat("Backswing time", backswing, null, sec),
+    stat("Downswing time", downswing, "downswing", sec),
+    stat("Tempo (back : down)", tempo, "tempo", ratio),
+    `<div><span>Kinematic sequence (rough)</span><b class="${ideal ? "good" : "off"}">${order.join(" → ")}<span class="tgt">Pelvis → Chest → Arms</span></b></div>`,
+  ].join("");
   const peaks = a.seq.map(s => `${s.name} ${Math.round(s.v * slow)}°/s`).join(", ");
   $("summaryNote").textContent =
     `Turns: − = backswing, + = open toward target. Sway: + = toward target. Lift: + = up. Distances are approximate inches. ` +
