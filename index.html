@@ -1,0 +1,959 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Swing Tracker">
+<meta name="theme-color" content="#111418">
+<title>Golf Swing Tracker</title>
+<style>
+  :root { --bg:#111418; --panel:#1b2027; --line:#2c333d; --text:#e8ecf1; --dim:#8b95a3; --lead:#3ddc84; --trail:#ff9f43; --accent:#4da3ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display:flex; align-items:baseline; gap:16px; padding:10px 16px 4px; }
+  h1 { font-size:18px; margin:0; }
+  #status { color:var(--dim); font-size:13px; }
+  .toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 16px; border-bottom:1px solid var(--line); }
+  .toolbar label { color:var(--dim); display:flex; align-items:center; gap:4px; }
+  .sep { width:1px; height:24px; background:var(--line); margin:0 4px; }
+  button, select, .button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer; }
+  button:hover:not(:disabled), .button:hover { border-color:var(--accent); }
+  button:disabled { opacity:.45; cursor:default; }
+  #btnRecord { color:#ff6b6b; font-weight:600; }
+  select { -webkit-appearance:none; appearance:none; padding-right:26px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%238b95a3'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 9px center; }
+  @media (max-width:900px) { button, select, .button { font-size:16px; } header { flex-wrap:wrap; gap:4px 16px; } }
+  main { display:grid; grid-template-columns:1fr 310px; gap:12px; padding:12px 16px; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } }
+  .stage { position:relative; background:#000; border-radius:8px; overflow:hidden; display:flex; justify-content:center; align-items:center; min-height:240px; }
+  canvas { display:block; max-width:100%; max-height:calc(100vh - 190px); }
+  #overlayMsg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:24px; color:var(--dim); pointer-events:none; }
+  #big { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:min(30vw, 260px); font-weight:800; color:#fff; text-shadow:0 0 24px #000; pointer-events:none; }
+  #recBadge { position:absolute; top:12px; left:12px; background:#d32f2f; color:#fff; font-weight:700; padding:6px 12px; border-radius:6px; font-size:20px; }
+  .playbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; }
+  .playbar input[type=range] { flex:1; min-width:160px; }
+  #timeLabel { font-variant-numeric:tabular-nums; color:var(--dim); min-width:110px; }
+  aside { background:var(--panel); border-radius:8px; padding:10px 14px; align-self:start; }
+  aside table { width:100%; border-collapse:collapse; }
+  aside th { text-align:left; color:var(--accent); font-size:12px; text-transform:uppercase; letter-spacing:.04em; padding:10px 0 4px; }
+  aside td { padding:3px 0; border-bottom:1px solid var(--line); }
+  aside td.v { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; }
+  aside .hint { color:var(--dim); font-size:12px; margin-top:10px; }
+  .legend span { display:inline-block; width:10px; height:10px; border-radius:2px; margin:0 4px 0 8px; vertical-align:middle; }
+  .card { background:var(--panel); border-radius:8px; padding:10px 14px; margin-top:10px; }
+  .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--accent); margin:0 0 6px; }
+  #phaseBar { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  #phaseBar button span { color:var(--dim); font-size:12px; margin-left:4px; }
+  #phaseBar button.current { border-color:#ffd60a; color:#ffd60a; }
+  #summaryTable { width:100%; border-collapse:collapse; }
+  #summaryTable th, #summaryTable td { padding:4px 6px; border-bottom:1px solid var(--line); }
+  #summaryTable th { text-align:right; }
+  #summaryTable th:first-child, #summaryTable td:first-child { text-align:left; padding-left:0; }
+  #summaryTable td.v { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
+  #summaryTable th button { background:none; border:none; color:var(--accent); padding:0; font-weight:600; text-decoration:underline; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:6px 16px; margin-top:10px; }
+  .stats div { border-bottom:1px solid var(--line); padding:3px 0; display:flex; justify-content:space-between; gap:8px; }
+  .stats b { font-variant-numeric:tabular-nums; }
+  .note { color:var(--dim); font-size:12px; margin-top:8px; }
+  [hidden] { display:none !important; }
+  .offscreen { position:fixed; left:0; top:0; width:2px; height:2px; opacity:0; pointer-events:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Golf Swing Tracker</h1>
+  <span id="status">Loading pose model…</span>
+</header>
+
+<div class="toolbar">
+  <button id="btnCamera">Start camera</button>
+  <select id="cameraSelect" title="Camera" hidden></select>
+  <label>Golfer <select id="handed"><option value="R">Right-handed</option><option value="L">Left-handed</option></select></label>
+  <label>Model <select id="model"><option value="lite">Lite (fastest)</option><option value="full" selected>Full</option><option value="heavy">Heavy (most accurate)</option></select></label>
+  <label><input type="checkbox" id="mirror" checked> Mirror</label>
+  <label><input type="checkbox" id="showPath" checked> Hand path</label>
+  <span class="sep"></span>
+  <label>Delay <select id="delay"><option>0</option><option selected>3</option><option>5</option><option>10</option></select> s</label>
+  <label>Length <select id="duration"><option>3</option><option selected>5</option><option>8</option><option>10</option></select> s</label>
+  <button id="btnRecord" disabled title="Shortcut: R">● Record swing</button>
+  <label class="button" for="fileInput" style="color:var(--text)">Open video…</label>
+  <input type="file" id="fileInput" accept="video/*" hidden>
+  <span class="sep"></span>
+  <button id="btnAddress" disabled title="Uses the delay when the camera is live. Shortcut: A">Mark address</button>
+  <button id="btnClearAddress" disabled>Clear address</button>
+</div>
+
+<main>
+  <section>
+    <div class="stage">
+      <canvas id="canvas" width="1280" height="720"></canvas>
+      <div id="overlayMsg">Start the camera or open a video.<br><br>Set the camera face-on at about waist height, 8–10 feet away, with your whole body and club in frame.</div>
+      <div id="big"></div>
+      <div id="recBadge" hidden>● REC</div>
+    </div>
+    <div class="playbar" id="playbar" hidden>
+      <button id="btnLive">◀ Back to live</button>
+      <button id="btnStepBack" title="Left arrow">⏮ Frame</button>
+      <button id="btnPlay" title="Space">▶ Play</button>
+      <button id="btnStepFwd" title="Right arrow">Frame ⏭</button>
+      <input type="range" id="seek" min="0" max="1000" value="0">
+      <span id="timeLabel">0.00 / 0.00 s</span>
+      <label>Speed <select id="speed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25" selected>¼×</option><option value="0.1">⅒×</option></select></label>
+      <label title="Sets the frame step and how often the clip is sampled during analysis">Video fps <select id="step"><option value="30" selected>30</option><option value="60">60</option><option value="120">120</option><option value="240">240</option></select></label>
+      <label title="If the clip is slowed down, pick how much so times and speeds are reported in real seconds">Slow-mo <select id="slowmo"><option value="1" selected>None</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="10">10×</option></select></label>
+      <button id="btnAnalyze">Analyze swing</button>
+      <a id="download" class="button" style="text-decoration:none">Save clip</a>
+    </div>
+    <div id="phaseBar" hidden></div>
+    <div class="card" id="summary" hidden>
+      <h2>Swing summary</h2>
+      <table id="summaryTable"></table>
+      <div class="stats" id="summaryStats"></div>
+      <div class="note" id="summaryNote"></div>
+    </div>
+  </section>
+  <aside>
+    <table id="metrics"></table>
+    <div class="hint legend"><span style="background:var(--lead)"></span>lead side<span style="background:var(--trail)"></span>trail side</div>
+    <div class="hint">Angles, sway, and lift assume a face-on camera. Turn compares how narrow the shoulder and hip lines look against address, so mark address or analyze a swing for best results. "Since address" values are approximate inches.</div>
+  </aside>
+</main>
+
+<video id="camVideo" class="offscreen" playsinline muted></video>
+<video id="pbVideo" class="offscreen" playsinline muted></video>
+
+<script type="module">
+import { PoseLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/vision_bundle.mjs";
+
+const WASM_PATH = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm";
+const modelUrl = n => `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${n}/float16/latest/pose_landmarker_${n}.task`;
+
+const $ = id => document.getElementById(id);
+const canvas = $("canvas"), ctx = canvas.getContext("2d");
+const camVideo = $("camVideo"), pbVideo = $("pbVideo");
+
+let vision = null, liveLM = null, imageLM = null;
+let mode = "idle";            // idle | live | playback
+let stream = null;
+let loopToken = 0;
+let lastVideoTime = -1, lastTs = 0;
+let liveResult = null;
+let lastMetrics = null;
+let baseline = null;
+let handPath = [];
+let busy = false;
+let clipUrl = null;
+let lastPbTime = 0;
+let frameHandle = null;
+let fps = { n: 0, t: performance.now(), value: 0 };
+let modelInfo = "";
+let analysis = null, analyzing = false, analysisToken = 0;
+
+// ---------- Landmark indices ----------
+const SIDE = {
+  L: { sh: 11, el: 13, wr: 15, hip: 23, kn: 25, an: 27, toe: 31, ear: 7 },
+  R: { sh: 12, el: 14, wr: 16, hip: 24, kn: 26, an: 28, toe: 32, ear: 8 },
+};
+const sides = () => $("handed").value === "R" ? { lead: SIDE.L, trail: SIDE.R } : { lead: SIDE.R, trail: SIDE.L };
+const VIS = 0.5;
+
+// ---------- Math helpers ----------
+const deg = r => r * 180 / Math.PI;
+const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, v: Math.min(a.v, b.v) });
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const mid3 = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
+const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+const wrap = a => ((a % 360) + 540) % 360 - 180;
+function angle3(a, b, c) {
+  const v1x = a.x - b.x, v1y = a.y - b.y, v2x = c.x - b.x, v2y = c.y - b.y;
+  const d = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y);
+  if (!d) return null;
+  return deg(Math.acos(Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / d))));
+}
+// Angle of the lead→trail line from horizontal, and whether the lead point is higher.
+function lineTilt(lead, trail) {
+  return { deg: deg(Math.atan2(Math.abs(lead.y - trail.y), Math.abs(lead.x - trail.x))), leadHigh: lead.y < trail.y };
+}
+
+// ---------- Metrics ----------
+function computeMetrics(lm, wl, w, h) {
+  const { lead, trail } = sides();
+  const P = i => ({ x: lm[i].x * w, y: lm[i].y * h, v: lm[i].visibility ?? 1 });
+  const ok = (...ps) => ps.every(p => p.v >= VIS);
+  const ang = (a, b, c) => ok(a, b, c) ? angle3(a, b, c) : null;
+
+  const ls = P(lead.sh), ts = P(trail.sh), le = P(lead.el), te = P(trail.el);
+  const lw = P(lead.wr), tw = P(trail.wr), lh = P(lead.hip), th = P(trail.hip);
+  const lk = P(lead.kn), tk = P(trail.kn), la = P(lead.an), ta = P(trail.an);
+  const nose = P(0), lEar = P(7), rEar = P(8);
+  const midSh = mid(ls, ts), midHip = mid(lh, th);
+  const torsoPx = dist(midSh, midHip);
+  const leadDir = Math.sign(lh.x - th.x) || 1;     // +1 if target is toward +x in the raw image
+  const faceOn = Math.abs(lh.x - th.x) > 0.2 * torsoPx;
+
+  const m = { nose, lw, midSh, midHip, torsoPx, leadDir, headSize: dist(lEar, rEar), shW: ls.x - ts.x, hipW: lh.x - th.x };
+  m.leadElbow = ang(ls, le, lw);
+  m.trailElbow = ang(ts, te, tw);
+  m.leadKnee = ang(lh, lk, la);
+  m.trailKnee = ang(th, tk, ta);
+
+  if (ok(ls, ts, lh, th)) {
+    const dx = midSh.x - midHip.x, dy = midSh.y - midHip.y;
+    m.spine = deg(Math.atan2(Math.abs(dx), -dy));
+    m.spineDir = faceOn && m.spine >= 1 ? (Math.sign(dx) === leadDir ? "toward target" : "away") : "";
+    m.shoulderTilt = lineTilt(ls, ts);
+    m.hipTilt = lineTilt(lh, th);
+  }
+
+  if (wl) {
+    const W = i => wl[i];
+    const s0 = $("handed").value === "R" ? -1 : 1;
+    // Rotation of the lead→trail line around the vertical axis; 0° = square to a face-on camera.
+    const turn = (a, b) => deg(Math.atan2(W(b).z - W(a).z, (W(b).x - W(a).x) * s0));
+    m.shoulderTurnRaw = turn(lead.sh, trail.sh);
+    m.hipTurnRaw = turn(lead.hip, trail.hip);
+    m.worldTorso = dist3(mid3(W(lead.sh), W(trail.sh)), mid3(W(lead.hip), W(trail.hip)));
+    // Signed turn: + when the trail side is farther from the camera (the backswing direction, before calibration).
+    let sh, hp;
+    if (baseline && Math.abs(baseline.shW) > 0.55 * baseline.torsoPx && Math.abs(baseline.hipW) > 0.15 * baseline.torsoPx) {
+      // Face-on: turn from how much narrower the shoulder and hip lines look than at address. Depth only gives the direction.
+      const narrow = (now, atAddress) => deg(Math.acos(Math.max(-1, Math.min(1, now / atAddress))));
+      const zSide = (a, b) => Math.sign(W(b).z - W(a).z) || 1;
+      sh = narrow(m.shW, baseline.shW) * zSide(lead.sh, trail.sh);
+      hp = narrow(m.hipW, baseline.hipW) * zSide(lead.hip, trail.hip);
+    } else if (baseline) {
+      sh = wrap(m.shoulderTurnRaw - baseline.shoulderTurnRaw);
+      hp = wrap(m.hipTurnRaw - baseline.hipTurnRaw);
+    } else {
+      sh = m.shoulderTurnRaw; hp = m.hipTurnRaw;
+    }
+    m.shoulderTurnSigned = sh; m.hipTurnSigned = hp;
+    // With a swing analysis, turns are signed: negative = backswing, positive = open toward the target.
+    const sg = baseline?.turnSign;
+    m.shoulderTurn = sg ? sh * sg : Math.abs(sh);
+    m.hipTurn = sg ? hp * sg : Math.abs(hp);
+    m.xFactor = Math.abs(m.shoulderTurn - m.hipTurn);
+  }
+
+  if (baseline) {
+    const k = baseline.inPerPx, d = baseline.leadDir;
+    if (ok(nose)) {
+      m.headSway = (nose.x - baseline.nose.x) * k * d;
+      m.headVert = -(nose.y - baseline.nose.y) * k;
+    }
+    if (ok(ls, ts)) {
+      m.chestSway = (midSh.x - baseline.midSh.x) * k * d;
+      m.chestLift = -(midSh.y - baseline.midSh.y) * k;
+    }
+    if (ok(lh, th)) {
+      m.hipSway = (midHip.x - baseline.midHip.x) * k * d;
+      m.hipLift = -(midHip.y - baseline.midHip.y) * k;
+    }
+  }
+  return m;
+}
+
+function makeBaseline(m) {
+  return {
+    nose: { ...m.nose }, midHip: { ...m.midHip }, midSh: { ...m.midSh },
+    inPerPx: (m.worldTorso * 39.37) / m.torsoPx,
+    leadDir: m.leadDir,
+    headR: Math.max(m.headSize * 1.4, m.torsoPx * 0.2),
+    shoulderTurnRaw: m.shoulderTurnRaw, hipTurnRaw: m.hipTurnRaw,
+    shW: m.shW, hipW: m.hipW, torsoPx: m.torsoPx,
+    turnSign: analysis?.turnSign,
+  };
+}
+
+function markAddress(m) {
+  if (!m || !m.worldTorso || !m.torsoPx) { setStatus("No clear pose to mark as address. Make sure your whole body is in frame."); return; }
+  baseline = makeBaseline(m);
+  $("btnClearAddress").disabled = false;
+  setStatus("Address marked. Head circle and since-address values are now relative to this position.");
+  if (mode === "playback") processPlaybackFrame();
+}
+
+function clearAddress() {
+  baseline = null;
+  $("btnClearAddress").disabled = true;
+  if (mode === "playback") processPlaybackFrame();
+}
+
+// ---------- Drawing ----------
+const CONNECTIONS = [
+  [11, 23, "c"], [12, 24, "c"],
+  [11, 13, "L"], [13, 15, "L"], [12, 14, "R"], [14, 16, "R"],
+  [23, 25, "L"], [25, 27, "L"], [27, 31, "L"], [24, 26, "R"], [26, 28, "R"], [28, 32, "R"],
+];
+const JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 31, 32];
+
+function render(src, result) {
+  const w = src.videoWidth, h = src.videoHeight;
+  if (!w || !h) return;
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const mirror = $("mirror").checked;
+  ctx.save();
+  if (mirror) { ctx.translate(w, 0); ctx.scale(-1, 1); }
+  ctx.drawImage(src, 0, 0, w, h);
+  ctx.restore();
+
+  const lm = result?.landmarks?.[0];
+  if (!lm) { lastMetrics = null; showMetrics(null); return; }
+  const m = computeMetrics(lm, result.worldLandmarks?.[0], w, h);
+  lastMetrics = m;
+  if (m.lw.v >= VIS) { handPath.push({ x: m.lw.x, y: m.lw.y }); if (handPath.length > 120) handPath.shift(); }
+  drawOverlay(lm, m, w, h, mirror);
+  showMetrics(m);
+}
+
+function drawOverlay(lm, m, w, h, mirror) {
+  const s = h / 720;
+  const X = x => mirror ? w - x : x;
+  const pt = i => ({ x: X(lm[i].x * w), y: lm[i].y * h, v: lm[i].visibility ?? 1 });
+  const leadKey = $("handed").value === "R" ? "L" : "R";
+  const color = k => k === "c" ? "#ffffff" : (k === leadKey ? "#3ddc84" : "#ff9f43");
+  ctx.lineCap = "round";
+
+  // Address reference: head circle and hip-center line.
+  if (baseline) {
+    ctx.save();
+    ctx.setLineDash([10 * s, 8 * s]);
+    ctx.lineWidth = 3 * s;
+    ctx.strokeStyle = "rgba(255,255,255,.85)";
+    ctx.beginPath(); ctx.arc(X(baseline.nose.x), baseline.nose.y, baseline.headR, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(77,163,255,.7)";
+    ctx.beginPath(); ctx.moveTo(X(baseline.midHip.x), baseline.midHip.y - m.torsoPx * 1.6); ctx.lineTo(X(baseline.midHip.x), baseline.midHip.y + m.torsoPx * 1.2); ctx.stroke();
+    ctx.restore();
+  }
+
+  // Hand path (lead wrist).
+  if ($("showPath").checked && handPath.length > 1) {
+    ctx.lineWidth = 4 * s;
+    for (let i = 1; i < handPath.length; i++) {
+      ctx.strokeStyle = `rgba(255,214,10,${(i / handPath.length).toFixed(3)})`;
+      ctx.beginPath(); ctx.moveTo(X(handPath[i - 1].x), handPath[i - 1].y); ctx.lineTo(X(handPath[i].x), handPath[i].y); ctx.stroke();
+    }
+  }
+
+  // Shoulder line, hip line, spine line, vertical reference.
+  const { lead, trail } = sides();
+  const extLine = (a, b, col) => {
+    const A = pt(a), B = pt(b);
+    if (A.v < VIS || B.v < VIS) return;
+    const ex = (B.x - A.x) * 0.25, ey = (B.y - A.y) * 0.25;
+    ctx.strokeStyle = col; ctx.lineWidth = 3 * s;
+    ctx.beginPath(); ctx.moveTo(A.x - ex, A.y - ey); ctx.lineTo(B.x + ex, B.y + ey); ctx.stroke();
+  };
+  extLine(lead.sh, trail.sh, "rgba(0,229,255,.9)");
+  extLine(lead.hip, trail.hip, "rgba(255,64,200,.9)");
+  if (m.spine != null) {
+    const H = { x: X(m.midHip.x), y: m.midHip.y }, S = { x: X(m.midSh.x), y: m.midSh.y };
+    ctx.save(); ctx.setLineDash([6 * s, 6 * s]); ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.lineWidth = 2 * s;
+    ctx.beginPath(); ctx.moveTo(H.x, H.y); ctx.lineTo(H.x, H.y - m.torsoPx * 1.3); ctx.stroke(); ctx.restore();
+    ctx.strokeStyle = "#ffd60a"; ctx.lineWidth = 4 * s;
+    ctx.beginPath(); ctx.moveTo(H.x, H.y); ctx.lineTo(S.x, S.y); ctx.stroke();
+  }
+
+  // Skeleton.
+  for (const [a, b, k] of CONNECTIONS) {
+    const A = pt(a), B = pt(b);
+    ctx.globalAlpha = Math.min(A.v, B.v) >= VIS ? 1 : 0.3;
+    ctx.strokeStyle = color(k); ctx.lineWidth = 5 * s;
+    ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+  }
+  for (const i of JOINTS) {
+    const p = pt(i);
+    ctx.globalAlpha = p.v >= VIS ? 1 : 0.3;
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(p.x, p.y, 5 * s, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Angle labels at elbows and knees.
+  const tag = (i, v, col) => { if (v == null) return; const p = pt(i); label(`${Math.round(v)}°`, p.x + 34 * s * (p.x > w / 2 ? 1 : -1), p.y, col, s); };
+  tag(lead.el, m.leadElbow, "#3ddc84"); tag(trail.el, m.trailElbow, "#ff9f43");
+  tag(lead.kn, m.leadKnee, "#3ddc84"); tag(trail.kn, m.trailKnee, "#ff9f43");
+  if (m.spine != null) label(`spine ${Math.round(m.spine)}°`, X(m.midSh.x), m.midSh.y - 40 * s, "#ffd60a", s);
+}
+
+function label(text, x, y, col, s) {
+  ctx.font = `600 ${Math.round(20 * s)}px system-ui, sans-serif`;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const tw = ctx.measureText(text).width;
+  ctx.fillStyle = "rgba(0,0,0,.65)";
+  ctx.fillRect(x - tw / 2 - 6 * s, y - 14 * s, tw + 12 * s, 28 * s);
+  ctx.fillStyle = col; ctx.fillText(text, x, y + 1 * s);
+}
+
+// ---------- Metrics panel ----------
+const ROWS = [
+  ["Arms"],
+  ["leadElbow", "Lead arm (elbow)", "180° = straight arm"],
+  ["trailElbow", "Trail elbow", "Bend at the trail elbow"],
+  ["Legs"],
+  ["leadKnee", "Lead knee", "180° = straight leg"],
+  ["trailKnee", "Trail knee", "180° = straight leg"],
+  ["Posture"],
+  ["spine", "Spine tilt", "Hip-center to shoulder-center line, measured from vertical"],
+  ["shoulderTilt", "Shoulder tilt", "Shoulder line from horizontal"],
+  ["hipTilt", "Hip tilt", "Hip line from horizontal"],
+  ["Turn (estimate)"],
+  ["shoulderTurn", "Chest turn", "Shoulder-line turn from square to the camera, or from address once marked. After analysis: − = backswing, + = open"],
+  ["hipTurn", "Pelvis turn", "Hip-line turn from square to the camera, or from address once marked. After analysis: − = backswing, + = open"],
+  ["xFactor", "X-factor", "Difference between chest turn and pelvis turn"],
+  ["Sway (since address)"],
+  ["chestSway", "Chest sway", "+ = toward target"],
+  ["hipSway", "Pelvis sway", "+ = toward target"],
+  ["headSway", "Head sway", "+ = toward target"],
+  ["Lift (since address)"],
+  ["chestLift", "Chest lift", "+ = up"],
+  ["hipLift", "Pelvis lift", "+ = up"],
+  ["headVert", "Head lift", "+ = up"],
+];
+$("metrics").innerHTML = ROWS.map(r => r.length === 1
+  ? `<tr><th colspan="2">${r[0]}</th></tr>`
+  : `<tr title="${r[2]}"><td>${r[1]}</td><td class="v" id="m_${r[0]}">—</td></tr>`).join("");
+
+const fmtDeg = v => v == null ? "—" : `${Math.round(v)}°`;
+const fmtIn = v => v == null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(1)} in`;
+const fmtSigned = v => v == null ? "—" : `${v > 0.5 ? "+" : ""}${Math.round(v)}°`;
+const fmtTurn = v => baseline?.turnSign ? fmtSigned(v) : fmtDeg(v);
+const fmtTilt = t => t == null ? "—" : `${Math.round(t.deg)}° ${t.deg < 1 ? "" : t.leadHigh ? "lead high" : "lead low"}`;
+let lastPanel = 0;
+function showMetrics(m, force = false) {
+  const now = performance.now();
+  if (!force && mode === "live" && now - lastPanel < 100) return;
+  lastPanel = now;
+  const set = (k, v) => { $("m_" + k).textContent = v; };
+  m = m || {};
+  set("leadElbow", fmtDeg(m.leadElbow)); set("trailElbow", fmtDeg(m.trailElbow));
+  set("leadKnee", fmtDeg(m.leadKnee)); set("trailKnee", fmtDeg(m.trailKnee));
+  set("spine", m.spine == null ? "—" : `${Math.round(m.spine)}° ${m.spineDir}`);
+  set("shoulderTilt", fmtTilt(m.shoulderTilt)); set("hipTilt", fmtTilt(m.hipTilt));
+  set("shoulderTurn", fmtTurn(m.shoulderTurn)); set("hipTurn", fmtTurn(m.hipTurn)); set("xFactor", fmtDeg(m.xFactor));
+  set("chestSway", fmtIn(m.chestSway)); set("hipSway", fmtIn(m.hipSway)); set("headSway", fmtIn(m.headSway));
+  set("chestLift", fmtIn(m.chestLift)); set("hipLift", fmtIn(m.hipLift)); set("headVert", fmtIn(m.headVert));
+}
+
+// ---------- Model loading ----------
+async function loadModels(name) {
+  $("btnRecord").disabled = true;
+  setStatus(`Loading ${name} pose model…`);
+  const old = [liveLM, imageLM];
+  liveLM = imageLM = null;
+  old.forEach(x => x?.close());
+  vision ??= await FilesetResolver.forVisionTasks(WASM_PATH);
+  const make = (runningMode, delegate) => PoseLandmarker.createFromOptions(vision, {
+    baseOptions: { modelAssetPath: modelUrl(name), delegate },
+    runningMode, numPoses: 1,
+    minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
+  });
+  let delegate = "GPU", live;
+  try { live = await make("VIDEO", "GPU"); }
+  catch (e) { console.warn("GPU delegate failed, using CPU", e); delegate = "CPU"; live = await make("VIDEO", "CPU"); }
+  const image = await make("IMAGE", delegate);
+  liveLM = live; imageLM = image;
+  lastTs = 0;
+  modelInfo = `${name} model, ${delegate}`;
+  setStatus(`Ready (${modelInfo}).`);
+  $("btnRecord").disabled = mode !== "live";
+  if (mode === "playback") processPlaybackFrame();
+}
+
+// ---------- Camera / live mode ----------
+async function startCamera(deviceId) {
+  if (!navigator.mediaDevices?.getUserMedia) { setStatus("Camera access needs https:// or localhost in this browser."); return; }
+  stopCamera();
+  const video = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } };
+  if (deviceId) video.deviceId = { exact: deviceId }; else video.facingMode = "user";
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+  } catch (e) {
+    setStatus(e.name === "NotAllowedError" ? "Camera permission was denied." : `Could not start camera: ${e.message}`);
+    return;
+  }
+  camVideo.srcObject = stream;
+  await camVideo.play();
+  const st = stream.getVideoTracks()[0].getSettings();
+  $("mirror").checked = st.facingMode !== "environment";
+  await fillCameraList(st.deviceId);
+  $("btnCamera").textContent = "Restart camera";
+  keepAwake();
+  enterLive();
+}
+
+// iOS dims the screen while you set up and swing, so hold a screen wake lock while the camera is on.
+let wakeLock = null;
+async function keepAwake() {
+  try { if (stream && !wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => { wakeLock = null; }); } }
+  catch { /* optional */ }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
+
+function stopCamera() {
+  stream?.getTracks().forEach(t => t.stop());
+  stream = null;
+}
+
+async function fillCameraList(currentId) {
+  const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+  const sel = $("cameraSelect");
+  sel.innerHTML = cams.map((c, i) => `<option value="${c.deviceId}">${c.label || "Camera " + (i + 1)}</option>`).join("");
+  sel.value = currentId || "";
+  sel.hidden = cams.length < 2;
+}
+
+function enterLive() {
+  pbVideo.pause();
+  resetAnalysis();
+  mode = stream ? "live" : "idle";
+  $("playbar").hidden = true;
+  $("overlayMsg").hidden = mode === "live";
+  $("btnRecord").disabled = !(mode === "live" && liveLM);
+  $("btnAddress").disabled = mode !== "live";
+  clearAddress(); handPath = []; lastVideoTime = -1;
+  fps = { n: 0, t: performance.now(), value: 0 };
+  if (mode === "live") { setStatus(modelInfo ? `Live (${modelInfo}).` : "Live. Loading model…"); const t = ++loopToken; requestAnimationFrame(() => liveLoop(t)); }
+}
+
+function liveLoop(token) {
+  if (token !== loopToken || mode !== "live") return;
+  if (camVideo.readyState >= 2) {
+    if (liveLM && camVideo.currentTime !== lastVideoTime) {
+      lastVideoTime = camVideo.currentTime;
+      let ts = performance.now(); if (ts <= lastTs) ts = lastTs + 1; lastTs = ts;
+      liveResult = liveLM.detectForVideo(camVideo, ts);
+      tickFps();
+    }
+    render(camVideo, liveResult);
+  }
+  requestAnimationFrame(() => liveLoop(token));
+}
+
+function tickFps() {
+  fps.n++;
+  const now = performance.now();
+  if (now - fps.t >= 1000) {
+    fps.value = fps.n * 1000 / (now - fps.t); fps.n = 0; fps.t = now;
+    if (mode === "live" && !busy) setStatus(`Live · ${camVideo.videoWidth}×${camVideo.videoHeight} · ${fps.value.toFixed(0)} fps tracked · ${modelInfo}`);
+  }
+}
+
+// ---------- Recording ----------
+function pickMime() {
+  return ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"].find(t => window.MediaRecorder?.isTypeSupported(t)) || "";
+}
+
+async function recordClip() {
+  if (mode !== "live" || busy || !stream) return;
+  if (!window.MediaRecorder) { setStatus("This browser can't record video."); return; }
+  busy = true; $("btnRecord").disabled = true;
+  await countdown(+$("delay").value);
+  if (mode !== "live") { busy = false; return; }
+  const mime = pickMime(), chunks = [];
+  const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 8e6 } : {});
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  const stopped = new Promise(r => { rec.onstop = r; });
+  rec.start();
+  beep(990, 0.25);
+  const dur = +$("duration").value, t0 = performance.now();
+  $("recBadge").hidden = false;
+  while (performance.now() - t0 < dur * 1000) {
+    $("recBadge").textContent = `● REC ${((dur * 1000 - (performance.now() - t0)) / 1000).toFixed(1)} s`;
+    await sleep(100);
+  }
+  rec.stop(); await stopped;
+  $("recBadge").hidden = true;
+  beep(440, 0.3);
+  busy = false;
+  const type = rec.mimeType || mime || "video/webm";
+  const camFps = stream?.getVideoTracks()[0]?.getSettings().frameRate;
+  if (camFps) $("step").value = String([240, 120, 60, 30].find(f => f <= camFps + 5) || 30);
+  openClip(new Blob(chunks, { type }), `swing-${new Date().toISOString().replace(/[:.]/g, "-")}.${type.includes("mp4") ? "mp4" : "webm"}`);
+}
+
+async function countdown(sec) {
+  for (let i = sec; i > 0; i--) { $("big").textContent = i; beep(660, 0.08); await sleep(1000); }
+  $("big").textContent = "";
+}
+
+async function markAddressAction() {
+  if (mode === "playback") { markAddress(lastMetrics); return; }
+  if (mode !== "live" || busy) return;
+  busy = true; $("btnAddress").disabled = true;
+  setStatus("Get into your address position…");
+  await countdown(+$("delay").value);
+  markAddress(lastMetrics);
+  beep(880, 0.15);
+  busy = false; $("btnAddress").disabled = false;
+}
+
+// ---------- Playback ----------
+function openClip(blob, name) {
+  if (clipUrl) URL.revokeObjectURL(clipUrl);
+  clipUrl = URL.createObjectURL(blob);
+  $("download").href = clipUrl; $("download").download = name;
+  mode = "playback"; loopToken++;
+  resetAnalysis();
+  $("playbar").hidden = false; $("overlayMsg").hidden = true;
+  $("btnRecord").disabled = true; $("btnAddress").disabled = false;
+  clearAddress(); handPath = []; lastPbTime = 0;
+  pbVideo.playbackRate = +$("speed").value;
+  pbVideo.src = clipUrl;
+  pbVideo.load();
+  setStatus(`Playback: ${name}.`);
+}
+
+pbVideo.addEventListener("loadedmetadata", async () => {
+  // Recorded WebM files often report an infinite duration until the end is seeked once.
+  if (!isFinite(pbVideo.duration)) {
+    await new Promise(res => {
+      const done = () => { if (isFinite(pbVideo.duration)) { pbVideo.removeEventListener("durationchange", done); pbVideo.removeEventListener("timeupdate", done); res(); } };
+      pbVideo.addEventListener("durationchange", done);
+      pbVideo.addEventListener("timeupdate", done);
+      pbVideo.currentTime = 1e101;
+    });
+  }
+  handPath = []; lastPbTime = 0;
+  pbVideo.currentTime = 0;
+  if (pbVideo.duration <= 20) analyzeSwing();
+  else setStatus("Long clip: trim it to one swing for best results, or press Analyze swing.");
+});
+pbVideo.addEventListener("error", () => setStatus("This browser can't play that video. iPhone HEVC clips may need Settings › Camera › Formats › Most Compatible."));
+pbVideo.addEventListener("seeked", () => { if (pbVideo.paused) processPlaybackFrame(); });
+pbVideo.addEventListener("play", () => { $("btnPlay").textContent = "⏸ Pause"; scheduleFrame(); });
+pbVideo.addEventListener("pause", () => { $("btnPlay").textContent = "▶ Play"; });
+pbVideo.addEventListener("ended", () => { $("btnPlay").textContent = "▶ Play"; });
+
+function scheduleFrame() {
+  if (mode !== "playback" || pbVideo.paused) return;
+  if ("requestVideoFrameCallback" in pbVideo) {
+    if (frameHandle != null) pbVideo.cancelVideoFrameCallback(frameHandle);
+    frameHandle = pbVideo.requestVideoFrameCallback(() => { frameHandle = null; processPlaybackFrame(); scheduleFrame(); });
+  } else {
+    requestAnimationFrame(() => { processPlaybackFrame(); scheduleFrame(); });
+  }
+}
+
+function processPlaybackFrame() {
+  if (mode !== "playback" || analyzing || pbVideo.readyState < 2 || !isFinite(pbVideo.duration)) return;
+  if (pbVideo.currentTime < lastPbTime - 1e-3) handPath = [];
+  lastPbTime = pbVideo.currentTime;
+  const result = imageLM ? imageLM.detect(pbVideo) : null;
+  render(pbVideo, result);
+  const d = pbVideo.duration || 0, t = pbVideo.currentTime;
+  if (analysis && lastMetrics) {
+    const am = analysis.M[Math.min(analysis.M.length - 1, Math.round(t / analysis.dt))];
+    if (am) for (const k of ["shoulderTurn", "hipTurn", "xFactor"]) lastMetrics[k] = am[k];
+  }
+  showMetrics(lastMetrics, true);
+  $("seek").value = d ? Math.round(t / d * 1000) : 0;
+  $("timeLabel").textContent = `${t.toFixed(2)} / ${d.toFixed(2)} s`;
+  markCurrentPhase(t);
+}
+
+function stepFrame(dir) {
+  if (mode !== "playback" || analyzing || !isFinite(pbVideo.duration)) return;
+  pbVideo.pause();
+  pbVideo.currentTime = Math.max(0, Math.min(pbVideo.duration, pbVideo.currentTime + dir / +$("step").value));
+}
+
+function togglePlay() {
+  if (mode !== "playback" || analyzing) return;
+  if (pbVideo.paused) { if (pbVideo.ended) pbVideo.currentTime = 0; pbVideo.play(); } else pbVideo.pause();
+}
+
+// ---------- Swing analysis ----------
+const PHASES = [["address", "Address"], ["takeaway", "Takeaway"], ["top", "Top"], ["transition", "Transition"], ["impact", "Impact"], ["finish", "Finish"]];
+const PHASE_NAME = Object.fromEntries(PHASES);
+const SUMMARY_COLS = ["top", "transition", "impact"];
+const SUMMARY_ROWS = [
+  ["shoulderTurn", "Chest turn", fmtSigned],
+  ["hipTurn", "Pelvis turn", fmtSigned],
+  ["xFactor", "X-factor", fmtDeg],
+  ["chestSway", "Chest sway", fmtIn],
+  ["hipSway", "Pelvis sway", fmtIn],
+  ["headSway", "Head sway", fmtIn],
+  ["chestLift", "Chest lift", fmtIn],
+  ["hipLift", "Pelvis lift", fmtIn],
+  ["headVert", "Head lift", fmtIn],
+  ["leadElbow", "Lead arm", fmtDeg],
+  ["leadKnee", "Lead knee", fmtDeg],
+  ["spine", "Spine tilt", fmtDeg],
+];
+
+function resetAnalysis() {
+  analysisToken++;
+  analyzing = false;
+  analysis = null;
+  $("summary").hidden = true;
+  $("phaseBar").hidden = true;
+  $("btnAnalyze").disabled = false;
+}
+
+function seekTo(t) {
+  return new Promise(res => {
+    const done = () => { clearTimeout(timer); pbVideo.removeEventListener("seeked", done); res(); };
+    const timer = setTimeout(done, 2000);
+    pbVideo.addEventListener("seeked", done);
+    pbVideo.currentTime = t;
+  });
+}
+
+const copyPt = p => ({ x: p.x, y: p.y, z: p.z, visibility: p.visibility ?? 1 });
+
+async function analyzeSwing() {
+  if (mode !== "playback" || analyzing || !isFinite(pbVideo.duration)) return;
+  if (!imageLM) { setStatus("The pose model is still loading. Try Analyze swing again in a moment."); return; }
+  resetAnalysis();
+  const token = analysisToken;
+  analyzing = true;
+  pbVideo.pause();
+  baseline = null; $("btnClearAddress").disabled = true;
+  $("btnAnalyze").disabled = true;
+  const dt = 1 / +$("step").value, dur = pbVideo.duration;
+  const frames = [];
+  for (let i = 0; i * dt < dur - dt / 2; i++) {
+    await seekTo(i * dt);
+    if (token !== analysisToken || mode !== "playback") return;
+    const r = imageLM.detect(pbVideo);
+    const lm = r.landmarks?.[0], wl = r.worldLandmarks?.[0];
+    frames.push({ t: pbVideo.currentTime, lm: lm ? lm.map(copyPt) : null, wl: wl ? wl.map(copyPt) : null });
+    render(pbVideo, r);
+    showMetrics(lastMetrics, true);
+    setStatus(`Analyzing swing… ${Math.round(i * dt / dur * 100)}%`);
+  }
+  analyzing = false;
+  $("btnAnalyze").disabled = false;
+
+  const res = buildAnalysis(frames, dt, pbVideo.videoWidth, pbVideo.videoHeight);
+  if (!res.ok) { baseline = null; setStatus(res.error); handPath = []; processPlaybackFrame(); return; }
+  analysis = res;
+  baseline = res.baseline;
+  $("btnClearAddress").disabled = false;
+  renderSummary();
+  setStatus(`Swing analyzed: ${frames.length} frames at ${Math.round(1 / dt)} fps. Click a phase to jump to it.`);
+  handPath = [];
+  jumpToPhase("top");
+}
+
+function fillGaps(a) {
+  const first = a.findIndex(v => v != null);
+  if (first < 0) return a;
+  for (let i = 0; i < first; i++) a[i] = a[first];
+  for (let i = first + 1; i < a.length; i++) if (a[i] == null) a[i] = a[i - 1];
+  return a;
+}
+const smooth = a => a.map((_, i) => { const s = a.slice(Math.max(0, i - 1), i + 2); return s.reduce((x, y) => x + y, 0) / s.length; });
+const median = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+
+function buildAnalysis(frames, dt, w, h) {
+  const n = frames.length;
+  const fail = error => ({ ok: false, error });
+  if (n < 10 || frames.filter(f => f.lm && f.wl).length < n * 0.6) return fail("Couldn't track a body through enough of the clip. Keep your whole body in frame, and stand close enough that you fill at least a third of the frame height.");
+
+  // Hand position (midpoint of both wrists) relative to the pelvis drives phase detection.
+  const hx = [], hy = [], torso = [];
+  for (const f of frames) {
+    if (!f.lm) { hx.push(null); hy.push(null); continue; }
+    const L = f.lm;
+    hx.push((L[15].x + L[16].x - L[23].x - L[24].x) / 2 * w);
+    hy.push((L[15].y + L[16].y - L[23].y - L[24].y) / 2 * h);
+    torso.push(Math.hypot((L[11].x + L[12].x - L[23].x - L[24].x) / 2 * w, (L[11].y + L[12].y - L[23].y - L[24].y) / 2 * h));
+  }
+  const T = median(torso);
+  const med3 = a => a.map((_, i) => median(a.slice(Math.max(0, i - 1), i + 2)));
+  const mx = med3(fillGaps(hx)), my = med3(fillGaps(hy));   // drop one-frame tracking glitches
+  // Speeds use a few frames on each side so repeated frames in slowed-down video don't create fake stops and spikes.
+  const K = 2, at = (a, i) => a[Math.max(0, Math.min(n - 1, i))];
+  const speed = mx.map((_, i) => Math.hypot(at(mx, i + K) - at(mx, i - K), at(my, i + K) - at(my, i - K)) / (2 * K * dt) / T);   // torso lengths per second
+  const drop = my.map((_, i) => (at(my, i + K) - at(my, i - K)) / (2 * K * dt) / T);   // + = hands moving down
+  const sx = smooth(mx), sy = smooth(my);
+
+  // Thresholds are relative to the swing's own hand speed, so real-time and slow-motion clips both work.
+  // Try the fastest downward hand movements in order; tracking glitches near the top can look fast but go nowhere.
+  const findSwing = peak => {
+    const isStill = i => i >= 2 && [i, i - 1, i - 2].every(j => speed[j] < 0.08 * speed[peak]);
+    // Walk back from the peak: the highest hands seen is the top; the first still, low-hands frame before it is address.
+    let top = peak, address = 0;
+    for (let i = peak; i >= 0; i--) {
+      if (sy[i] < sy[top]) top = i;
+      if (i < top && sy[i] > sy[top] + 0.8 * T && isStill(i)) { address = i; break; }
+    }
+    // Impact: lowest hands after the top, before the hands come back up in the follow-through.
+    let impact = top;
+    for (let i = top + 1; i < n; i++) {
+      if (sy[i] > sy[impact]) impact = i;
+      if (i > peak && sy[i] < sy[top] + 0.3 * T) break;
+    }
+    const fullDrop = impact > top && sy[impact] - sy[top] > 0.8 * T;
+    const backToAddress = address === 0 || sy[impact] > sy[address] - 0.5 * T;
+    return fullDrop && backToAddress ? { peak, top, address, impact, isStill } : null;
+  };
+  const candidates = drop.map((v, i) => [v, i]).filter(([v]) => v > 0).sort((a, b) => b[0] - a[0]).map(([, i]) => i);
+  let swing = null;
+  for (const c of candidates.slice(0, 60)) if ((swing = findSwing(c))) break;
+  if (!swing) return fail("Couldn't find a full swing in this clip. Try a face-on clip with one swing from address to finish.");
+  const { top, address, impact, isStill } = swing;
+
+  let takeaway = address;
+  for (let i = address + 1; i <= top; i++) if (Math.hypot(sx[i] - sx[address], sy[i] - sy[address]) > 0.08 * T) { takeaway = i; break; }
+  let transition = Math.min(top + 1, impact);
+  for (let i = top + 1; i <= impact; i++) if (sy[i] > sy[top] + 0.1 * T) { transition = i; break; }
+  // Finish: highest hands after impact, until the golfer holds still.
+  let finish = impact;
+  for (let i = impact + 1; i < n; i++) {
+    if (sy[i] < sy[finish]) finish = i;
+    if (sy[i] < sy[impact] - 0.6 * T && isStill(i)) break;
+  }
+
+  // Metrics relative to the detected address. Turn sign is set so the backswing reads negative.
+  const metricsAt = (i, b) => { baseline = b; const f = frames[i]; return f.lm && f.wl ? computeMetrics(f.lm, f.wl, w, h) : null; };
+  const mAddr = metricsAt(address, null);
+  if (!mAddr?.worldTorso) return fail("Couldn't see the body clearly at address.");
+  const base = makeBaseline(mAddr);
+  const mTop = metricsAt(top, base);
+  base.turnSign = mTop && mTop.shoulderTurnSigned > 0 ? -1 : 1;
+  const M = frames.map((_, i) => metricsAt(i, base));
+  // Direction from the swing itself: closed (−) until the turn passes square after the top, open (+) after that.
+  for (const key of ["shoulderTurn", "hipTurn"]) {
+    const mag = M.map(m => m?.[key] == null ? null : Math.abs(m[key]));
+    let square = top;
+    for (let i = top; i <= finish; i++) if (mag[i] != null && (mag[square] == null || mag[i] < mag[square])) square = i;
+    M.forEach((m, i) => { if (mag[i] != null) m[key] = i > square ? mag[i] : -mag[i]; });
+  }
+  M.forEach(m => { if (m?.shoulderTurn != null && m.hipTurn != null) m.xFactor = Math.abs(m.shoulderTurn - m.hipTurn); });
+
+  const series = (key, i0, i1) => M.slice(i0, i1 + 1).map(m => m?.[key]).filter(v => v != null);
+  const backChest = series("shoulderTurn", takeaway, transition), backPelvis = series("hipTurn", takeaway, transition);
+
+  // Kinematic sequence: when pelvis, chest, and lead arm each reach peak rotation speed in the downswing.
+  const { lead } = sides();
+  const k0 = Math.max(1, top - 1), k1 = Math.min(n - 2, impact + Math.max(1, Math.round((impact - top) * 0.3)));
+  const armAngle = fillGaps(frames.map(f => f.lm ? deg(Math.atan2(f.lm[lead.wr].y * h - f.lm[lead.sh].y * h, f.lm[lead.wr].x * w - f.lm[lead.sh].x * w)) : null));
+  for (let i = 1; i < n; i++) armAngle[i] = armAngle[i - 1] + wrap(armAngle[i] - armAngle[i - 1]);
+  const peakOf = (name, values, absolute) => {
+    const s = smooth(fillGaps(values));
+    const kk = Math.max(1, Math.round((impact - top) / 8));   // wider window for slowed-down video with repeated frames
+    let best = null;
+    for (let i = k0; i <= k1; i++) {
+      let v = (s[Math.min(n - 1, i + kk)] - s[Math.max(0, i - kk)]) / ((Math.min(n - 1, i + kk) - Math.max(0, i - kk)) * dt);
+      if (absolute) v = Math.abs(v);
+      if (!best || v > best.v) best = { name, i, v };
+    }
+    return best;
+  };
+  const seq = [
+    peakOf("Pelvis", M.map(m => m?.hipTurn ?? null)),
+    peakOf("Chest", M.map(m => m?.shoulderTurn ?? null)),
+    peakOf("Arms", armAngle, true),
+  ].filter(Boolean).sort((a, b) => a.i - b.i);
+
+  return {
+    ok: true, dt, frames, M, baseline: base, turnSign: base.turnSign,
+    shoulderWidth: Math.abs(base.shW) / base.torsoPx,
+    phases: { address, takeaway, top, transition, impact, finish },
+    maxChest: backChest.length ? Math.min(...backChest) : null,
+    maxPelvis: backPelvis.length ? Math.min(...backPelvis) : null,
+    backswing: (top - takeaway) * dt, downswing: (impact - top) * dt,
+    seq,
+  };
+}
+
+function renderSummary() {
+  const a = analysis, P = a.phases;
+  $("phaseBar").innerHTML = PHASES.map(([k, label]) => `<button data-phase="${k}">${label}<span>${a.frames[P[k]].t.toFixed(2)} s</span></button>`).join("");
+  $("phaseBar").hidden = false;
+  $("summaryTable").innerHTML =
+    `<tr><th></th>${SUMMARY_COLS.map(c => `<th><button data-phase="${c}">${PHASE_NAME[c]}</button></th>`).join("")}</tr>` +
+    SUMMARY_ROWS.map(([k, label, f]) => `<tr><td>${label}</td>${SUMMARY_COLS.map(c => `<td class="v">${f(a.M[P[c]]?.[k])}</td>`).join("")}</tr>`).join("");
+  const order = a.seq.map(s => s.name);
+  const ideal = order.join() === "Pelvis,Chest,Arms";
+  const slow = +$("slowmo").value;
+  const backswing = a.backswing / slow, downswing = a.downswing / slow;
+  const tempo = downswing > 0 ? (backswing / downswing).toFixed(1) : "—";
+  $("summaryStats").innerHTML = [
+    ["Max chest turn (backswing)", fmtSigned(a.maxChest)],
+    ["Max pelvis turn (backswing)", fmtSigned(a.maxPelvis)],
+    ["Backswing time", `${backswing.toFixed(2)} s`],
+    ["Downswing time", `${downswing.toFixed(2)} s`],
+    ["Tempo (back : down)", `${tempo} : 1`],
+    ["Kinematic sequence (rough)", `${order.join(" → ")} ${ideal ? "✓" : "✗"}`],
+  ].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");
+  const peaks = a.seq.map(s => `${s.name} ${Math.round(s.v * slow)}°/s`).join(", ");
+  $("summaryNote").textContent =
+    `Turns: − = backswing, + = open toward target. Sway: + = toward target. Lift: + = up. Distances are approximate inches. ` +
+    `Peak rotation speeds: ${peaks}. Ideal sequence is Pelvis → Chest → Arms` +
+    (a.dt / slow > 1 / 59 ? "; at 30 fps the sequence and downswing time are coarse, so 60 fps or slow-motion video works better." : ".") +
+    (slow === 1 && a.downswing > 0.6 ? " The downswing looks slow for real time. If this is slow-motion video, set Slow-mo so times are correct." : "") +
+    (a.shoulderWidth < 0.55 ? " This looks like a down-the-line view. Phases and timing still work, but turn, sway, and tilt numbers need a face-on camera." : "");
+  $("summary").hidden = false;
+}
+
+function jumpToPhase(k) {
+  if (!analysis || analyzing) return;
+  pbVideo.pause();
+  pbVideo.currentTime = analysis.frames[analysis.phases[k]].t;
+}
+
+function markCurrentPhase(t) {
+  let current = null;
+  if (analysis) for (const [k] of PHASES) if (Math.abs(analysis.frames[analysis.phases[k]].t - t) < analysis.dt / 2) current = k;
+  document.querySelectorAll("#phaseBar button").forEach(b => b.classList.toggle("current", b.dataset.phase === current));
+  if (current) label(PHASE_NAME[current].toUpperCase(), canvas.width - 110 * canvas.height / 720, 36 * canvas.height / 720, "#ffd60a", canvas.height / 720 * 1.4);
+}
+
+// ---------- Misc ----------
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function setStatus(t) { $("status").textContent = t; }
+let audioCtx;
+// iOS only allows sound from an AudioContext created or resumed during a tap.
+document.addEventListener("pointerdown", () => { try { audioCtx ??= new AudioContext(); audioCtx.resume(); } catch { /* optional */ } });
+function beep(freq, dur) {
+  try {
+    audioCtx ??= new AudioContext();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = freq; g.gain.value = 0.2;
+    o.connect(g).connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch { /* audio is optional */ }
+}
+
+// ---------- Wiring ----------
+$("btnCamera").onclick = () => startCamera($("cameraSelect").value || undefined);
+$("cameraSelect").onchange = e => startCamera(e.target.value);
+$("model").onchange = e => loadModels(e.target.value);
+$("handed").onchange = () => { clearAddress(); if (mode === "playback") processPlaybackFrame(); };
+$("mirror").onchange = () => { if (mode === "playback") processPlaybackFrame(); };
+$("showPath").onchange = () => { if (mode === "playback") processPlaybackFrame(); };
+$("btnRecord").onclick = recordClip;
+$("btnAddress").onclick = markAddressAction;
+$("btnClearAddress").onclick = clearAddress;
+$("fileInput").onchange = e => { const f = e.target.files[0]; if (f) openClip(f, f.name); e.target.value = ""; };
+$("btnLive").onclick = enterLive;
+$("btnPlay").onclick = togglePlay;
+$("btnStepBack").onclick = () => stepFrame(-1);
+$("btnStepFwd").onclick = () => stepFrame(1);
+$("speed").onchange = e => { pbVideo.playbackRate = +e.target.value; };
+$("seek").oninput = e => { if (!isFinite(pbVideo.duration) || analyzing) return; pbVideo.pause(); pbVideo.currentTime = e.target.value / 1000 * pbVideo.duration; };
+$("btnAnalyze").onclick = analyzeSwing;
+$("slowmo").onchange = () => { if (analysis) renderSummary(); };
+document.addEventListener("click", e => { const b = e.target.closest("[data-phase]"); if (b) jumpToPhase(b.dataset.phase); });
+document.addEventListener("keydown", e => {
+  if (e.target.matches("input[type=range], select") && e.key.startsWith("Arrow")) return;
+  if (e.key === " " && mode === "playback") { e.preventDefault(); togglePlay(); }
+  else if (e.key === "ArrowLeft") stepFrame(-1);
+  else if (e.key === "ArrowRight") stepFrame(1);
+  else if (e.key.toLowerCase() === "r") recordClip();
+  else if (e.key.toLowerCase() === "a") markAddressAction();
+});
+
+ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+showMetrics(null, true);
+loadModels($("model").value).catch(e => { console.error(e); setStatus(`Could not load the pose model: ${e.message}`); });
+
+window.__golf = { get mode() { return mode; }, get metrics() { return lastMetrics; }, get baseline() { return baseline; }, get analysis() { return analysis; }, openClip, markAddress: () => markAddress(lastMetrics), stepFrame, get ready() { return !!imageLM; } };
+</script>
+</body>
+</html>
