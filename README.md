@@ -15,9 +15,18 @@ You can also tap **Open video…** to analyze a swing already in your Photos. If
 ## Recording a swing
 
 - Set the camera **face-on** (facing your chest) at about waist height, 8–10 feet away, with your whole body and club in frame.
-- Pick a **Delay** and **Length**, tap **Record swing**, and get into your address position before the countdown ends. Beeps mark the start and end.
+- Tap **Record swing** and get into your address position before the countdown ends (7 seconds by default). Beeps mark the start and end. Change the **Countdown** and **Length** under **⚙ Settings**.
+- **Hands-free start:** turn on **Start on clap or "go"** in Settings. Tap **Record swing**, walk to the ball, then clap or say "go" loudly. Recording starts about a second and a half later, after a beep. The trigger level adapts to background noise, and the status line shows the sound level it hears. Tap the button again (or press Esc) to cancel. This needs microphone access, and it listens for a loud sound rather than the word itself.
 - The clip is analyzed automatically. Tap a phase (Address, Top, Impact, and so on) to jump to it, or step frame by frame.
 - For slowed-down clips, set **Slow-mo** to the slow-down amount so times and speeds are in real seconds. Set **Video fps** to the clip's frame rate (for example 60 or 240).
+
+## Delayed view
+
+Tick **Delayed view** to show the camera a few seconds late (5 seconds by default, adjustable to 3, 8, or 10). Swing, then watch yourself on screen. A small live view with the skeleton stays in the top-right corner, and the skeleton, angles, and hand path are drawn on the delayed picture. The first few seconds show a "starts in" message while the buffer fills. Use **Record swing** when you want the full analysis.
+
+## Screen layout
+
+The video fills as much of the screen as it can. **Metrics** toggles the live numbers over the left side of the video (hidden by default on phones so they don't cover the golfer). Sway and lift appear once a swing has been analyzed, because they are measured from the address position the analysis finds.
 
 ## What it measures
 

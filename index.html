@@ -10,39 +10,51 @@
 <meta name="theme-color" content="#111418">
 <title>Golf Swing Tracker</title>
 <style>
-  :root { --bg:#111418; --panel:#1b2027; --line:#2c333d; --text:#e8ecf1; --dim:#8b95a3; --lead:#3ddc84; --trail:#ff9f43; --accent:#4da3ff; }
+  :root { --bg:#111418; --panel:#1b2027; --line:#2c333d; --text:#e8ecf1; --dim:#8b95a3; --lead:#3ddc84; --trail:#ff9f43; --accent:#4da3ff; --ar:1.7778; --reserve:150px; }
+  @media (max-height:520px) { :root { --reserve:70px; } }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  header { display:flex; align-items:baseline; gap:16px; padding:10px 16px 4px; }
+  header { display:flex; align-items:baseline; gap:12px; padding:8px 12px 2px; }
   h1 { font-size:18px; margin:0; }
   #status { color:var(--dim); font-size:13px; }
-  .toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 16px; border-bottom:1px solid var(--line); }
+  .toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:6px 12px; border-bottom:1px solid var(--line); }
+  #settingsRow { background:var(--panel); }
   .toolbar label { color:var(--dim); display:flex; align-items:center; gap:4px; }
   .sep { width:1px; height:24px; background:var(--line); margin:0 4px; }
   button, select, .button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer; }
   button:hover:not(:disabled), .button:hover { border-color:var(--accent); }
   button:disabled { opacity:.45; cursor:default; }
+  button.on { border-color:var(--accent); color:var(--accent); }
   #btnRecord { color:#ff6b6b; font-weight:600; }
   select { -webkit-appearance:none; appearance:none; padding-right:26px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%238b95a3'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 9px center; }
   @media (max-width:900px) { button, select, .button { font-size:16px; } header { flex-wrap:wrap; gap:4px 16px; } }
-  main { display:grid; grid-template-columns:1fr 310px; gap:12px; padding:12px 16px; }
-  @media (max-width:900px) { main { grid-template-columns:1fr; } }
-  .stage { position:relative; background:#000; border-radius:8px; overflow:hidden; display:flex; justify-content:center; align-items:center; min-height:240px; }
-  canvas { display:block; max-width:100%; max-height:calc(100vh - 190px); }
+  main { padding:8px 12px 24px; }
+  .stage { display:flex; justify-content:center; }
+  .frame { position:relative; background:#000; border-radius:8px; overflow:hidden; aspect-ratio:var(--ar);
+    width:min(100%, calc((100vh - var(--reserve)) * var(--ar)));
+    width:min(100%, calc((100dvh - var(--reserve)) * var(--ar))); }
+  canvas#canvas { display:block; width:100%; height:100%; }
   #overlayMsg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:24px; color:var(--dim); pointer-events:none; }
   #big { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:min(30vw, 260px); font-weight:800; color:#fff; text-shadow:0 0 24px #000; pointer-events:none; }
-  #recBadge { position:absolute; top:12px; left:12px; background:#d32f2f; color:#fff; font-weight:700; padding:6px 12px; border-radius:6px; font-size:20px; }
+  #recBadge { position:absolute; top:10px; left:50%; transform:translateX(-50%); background:#d32f2f; color:#fff; font-weight:700; padding:6px 12px; border-radius:6px; font-size:20px; }
+  #delayBadge { position:absolute; left:50%; bottom:10px; transform:translateX(-50%); background:rgba(0,0,0,.65); color:#ffd60a; font-weight:700; padding:4px 12px; border-radius:6px; pointer-events:none; white-space:nowrap; }
+  #pipBox { position:absolute; right:8px; top:8px; width:26%; min-width:96px; max-width:320px; border:2px solid var(--lead); border-radius:8px; overflow:hidden; background:#000; box-shadow:0 2px 10px rgba(0,0,0,.6); }
+  #pipBox canvas { display:block; width:100%; height:auto; }
+  #pipBox span { position:absolute; left:4px; top:4px; background:#d32f2f; color:#fff; font:700 11px system-ui, sans-serif; padding:1px 6px; border-radius:4px; }
+  #metricsPanel { position:absolute; left:8px; top:8px; width:min(190px, 42%); max-height:calc(100% - 16px); overflow:hidden; background:rgba(10,12,16,.6); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); border-radius:8px; padding:2px 8px 6px; font-size:12px; line-height:1.25; pointer-events:none; }
+  #metricsPanel table { width:100%; border-collapse:collapse; }
+  #metricsPanel th { text-align:left; color:var(--accent); font-size:10px; text-transform:uppercase; letter-spacing:.05em; padding:6px 0 1px; }
+  #metricsPanel td { padding:1px 0; }
+  #metricsPanel td.v { text-align:right; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  #metricsPanel.nobl .bl { display:none; }
+  #metricsPanel .legend { color:var(--dim); font-size:10px; margin-top:4px; }
+  .legend span { display:inline-block; width:9px; height:9px; border-radius:2px; margin:0 4px 0 0; vertical-align:middle; }
+  .legend span + span { margin-left:8px; }
   .playbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; }
   .playbar input[type=range] { flex:1; min-width:160px; }
   #timeLabel { font-variant-numeric:tabular-nums; color:var(--dim); min-width:110px; }
-  aside { background:var(--panel); border-radius:8px; padding:10px 14px; align-self:start; }
-  aside table { width:100%; border-collapse:collapse; }
-  aside th { text-align:left; color:var(--accent); font-size:12px; text-transform:uppercase; letter-spacing:.04em; padding:10px 0 4px; }
-  aside td { padding:3px 0; border-bottom:1px solid var(--line); }
-  aside td.v { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; }
-  aside .hint { color:var(--dim); font-size:12px; margin-top:10px; }
-  .legend span { display:inline-block; width:10px; height:10px; border-radius:2px; margin:0 4px 0 8px; vertical-align:middle; }
-  .card { background:var(--panel); border-radius:8px; padding:10px 14px; margin-top:10px; }
+  .card { background:var(--panel); border-radius:8px; padding:10px 14px; margin:10px auto 0; max-width:960px; }
+  #phaseBar, .playbar { max-width:960px; margin-left:auto; margin-right:auto; }
   .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--accent); margin:0 0 6px; }
   #phaseBar { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
   #phaseBar button span { color:var(--dim); font-size:12px; margin-left:4px; }
@@ -77,55 +89,59 @@
   <button id="btnCamera">Start camera</button>
   <select id="cameraSelect" title="Camera" hidden></select>
   <label>Golfer <select id="handed"><option value="R">Right-handed</option><option value="L">Left-handed</option></select></label>
+  <label title="Show the video a few seconds late so you can swing, then watch yourself. A small live view stays in the corner."><input type="checkbox" id="delayView"> Delayed view <select id="viewDelay"><option>3</option><option selected>5</option><option>8</option><option>10</option></select> s</label>
+  <button id="btnRecord" disabled title="Shortcut: R. Press again to cancel while waiting.">● Record swing</button>
+  <label class="button" for="fileInput" style="color:var(--text)">Open video…</label>
+  <input type="file" id="fileInput" accept="video/*" hidden>
+  <button id="btnMetrics" class="on">Metrics</button>
+  <button id="btnSettings">⚙ Settings</button>
+</div>
+<div class="toolbar" id="settingsRow" hidden>
   <label>Model <select id="model"><option value="lite">Lite (fastest)</option><option value="full" selected>Full</option><option value="heavy">Heavy (most accurate)</option></select></label>
   <label><input type="checkbox" id="mirror" checked> Mirror</label>
   <label><input type="checkbox" id="showPath" checked> Hand path</label>
   <span class="sep"></span>
-  <label>Delay <select id="delay"><option>0</option><option selected>3</option><option>5</option><option>10</option></select> s</label>
+  <label title="Seconds between pressing Record swing and the recording starting, so you can walk to the ball">Countdown <select id="delay"><option>0</option><option>3</option><option>5</option><option selected>7</option><option>10</option></select> s</label>
   <label>Length <select id="duration"><option>3</option><option selected>5</option><option>8</option><option>10</option></select> s</label>
-  <button id="btnRecord" disabled title="Shortcut: R">● Record swing</button>
-  <label class="button" for="fileInput" style="color:var(--text)">Open video…</label>
-  <input type="file" id="fileInput" accept="video/*" hidden>
-  <span class="sep"></span>
-  <button id="btnAddress" disabled title="Uses the delay when the camera is live. Shortcut: A">Mark address</button>
-  <button id="btnClearAddress" disabled>Clear address</button>
+  <label title="Press Record swing, get set, then clap or say GO loudly. Recording starts about a second and a half later, after a beep. Needs microphone access."><input type="checkbox" id="soundStart"> Start on clap or "go"</label>
 </div>
 
 <main>
-  <section>
-    <div class="stage">
+  <div class="stage">
+    <div class="frame" id="frame">
       <canvas id="canvas" width="1280" height="720"></canvas>
+      <div id="metricsPanel" class="nobl">
+        <table id="metrics"></table>
+        <div class="legend"><span style="background:var(--lead)"></span>lead<span style="background:var(--trail)"></span>trail</div>
+      </div>
+      <div id="pipBox" hidden><canvas id="pip"></canvas><span>LIVE</span></div>
       <div id="overlayMsg">Start the camera or open a video.<br><br>Set the camera face-on at about waist height, 8–10 feet away, with your whole body and club in frame.</div>
       <div id="big"></div>
       <div id="recBadge" hidden>● REC</div>
+      <div id="delayBadge" hidden></div>
     </div>
-    <div class="playbar" id="playbar" hidden>
-      <button id="btnLive">◀ Back to live</button>
-      <button id="btnStepBack" title="Left arrow">⏮ Frame</button>
-      <button id="btnPlay" title="Space">▶ Play</button>
-      <button id="btnStepFwd" title="Right arrow">Frame ⏭</button>
-      <input type="range" id="seek" min="0" max="1000" value="0">
-      <span id="timeLabel">0.00 / 0.00 s</span>
-      <label>Speed <select id="speed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25" selected>¼×</option><option value="0.1">⅒×</option></select></label>
-      <label title="Sets the frame step and how often the clip is sampled during analysis">Video fps <select id="step"><option value="30" selected>30</option><option value="60">60</option><option value="120">120</option><option value="240">240</option></select></label>
-      <label title="If the clip is slowed down, pick how much so times and speeds are reported in real seconds">Slow-mo <select id="slowmo"><option value="1" selected>None</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="10">10×</option></select></label>
-      <button id="btnAnalyze">Analyze swing</button>
-      <a id="download" class="button" style="text-decoration:none">Save clip</a>
-    </div>
-    <div id="phaseBar" hidden></div>
-    <div class="card" id="summary" hidden>
-      <h2>Swing summary</h2>
-      <table id="summaryTable"></table>
-      <div class="stats" id="summaryStats"></div>
-      <div class="note legend-colors"><span class="good">In tour range</span><span class="near">Close</span><span class="off">Outside</span>Targets come from published tour 3D data. This app tends to read turn lower than 3D systems, so treat turn colors as a guide.</div>
-      <div class="note" id="summaryNote"></div>
-    </div>
-  </section>
-  <aside>
-    <table id="metrics"></table>
-    <div class="hint legend"><span style="background:var(--lead)"></span>lead side<span style="background:var(--trail)"></span>trail side</div>
-    <div class="hint">Angles, sway, and lift assume a face-on camera. Turn compares how narrow the shoulder and hip lines look against address, so mark address or analyze a swing for best results. "Since address" values are approximate inches.</div>
-  </aside>
+  </div>
+  <div class="playbar" id="playbar" hidden>
+    <button id="btnLive">◀ Back to live</button>
+    <button id="btnStepBack" title="Left arrow">⏮ Frame</button>
+    <button id="btnPlay" title="Space">▶ Play</button>
+    <button id="btnStepFwd" title="Right arrow">Frame ⏭</button>
+    <input type="range" id="seek" min="0" max="1000" value="0">
+    <span id="timeLabel">0.00 / 0.00 s</span>
+    <label>Speed <select id="speed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25" selected>¼×</option><option value="0.1">⅒×</option></select></label>
+    <label title="Sets the frame step and how often the clip is sampled during analysis">Video fps <select id="step"><option value="30" selected>30</option><option value="60">60</option><option value="120">120</option><option value="240">240</option></select></label>
+    <label title="If the clip is slowed down, pick how much so times and speeds are reported in real seconds">Slow-mo <select id="slowmo"><option value="1" selected>None</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="10">10×</option></select></label>
+    <button id="btnAnalyze">Analyze swing</button>
+    <a id="download" class="button" style="text-decoration:none">Save clip</a>
+  </div>
+  <div id="phaseBar" hidden></div>
+  <div class="card" id="summary" hidden>
+    <h2>Swing summary</h2>
+    <table id="summaryTable"></table>
+    <div class="stats" id="summaryStats"></div>
+    <div class="note legend-colors"><span class="good">In tour range</span><span class="near">Close</span><span class="off">Outside</span>Targets come from published tour 3D data. This app tends to read turn lower than 3D systems, so treat turn colors as a guide.</div>
+    <div class="note" id="summaryNote"></div>
+  </div>
 </main>
 
 <video id="camVideo" class="offscreen" playsinline muted></video>
@@ -157,6 +173,12 @@ let frameHandle = null;
 let fps = { n: 0, t: performance.now(), value: 0 };
 let modelInfo = "";
 let analysis = null, analyzing = false, analysisToken = 0;
+
+// Delayed view: a rolling buffer of JPEG frames plus their pose results, shown a few seconds late.
+let delayOn = false, ring = [], pendingEncodes = 0, lastCap = 0, shownEntry = null, decoding = false;
+const capCanvas = document.createElement("canvas"), capCtx = capCanvas.getContext("2d");
+const pip = $("pip"), pipCtx = pip.getContext("2d");
+const frameEl = $("frame");
 
 // ---------- Landmark indices ----------
 const SIDE = {
@@ -274,20 +296,6 @@ function makeBaseline(m) {
   };
 }
 
-function markAddress(m) {
-  if (!m || !m.worldTorso || !m.torsoPx) { setStatus("No clear pose to mark as address. Make sure your whole body is in frame."); return; }
-  baseline = makeBaseline(m);
-  $("btnClearAddress").disabled = false;
-  setStatus("Address marked. Head circle and since-address values are now relative to this position.");
-  if (mode === "playback") processPlaybackFrame();
-}
-
-function clearAddress() {
-  baseline = null;
-  $("btnClearAddress").disabled = true;
-  if (mode === "playback") processPlaybackFrame();
-}
-
 // ---------- Drawing ----------
 const CONNECTIONS = [
   [11, 23, "c"], [12, 24, "c"],
@@ -296,10 +304,9 @@ const CONNECTIONS = [
 ];
 const JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 31, 32];
 
-function render(src, result) {
-  const w = src.videoWidth, h = src.videoHeight;
+function render(src, result, w = src.videoWidth, h = src.videoHeight) {
   if (!w || !h) return;
-  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; frameEl.style.setProperty("--ar", (w / h).toFixed(4)); }
   const mirror = $("mirror").checked;
   ctx.save();
   if (mirror) { ctx.translate(w, 0); ctx.scale(-1, 1); }
@@ -406,21 +413,24 @@ const ROWS = [
   ["shoulderTilt", "Shoulder tilt", "Shoulder line from horizontal"],
   ["hipTilt", "Hip tilt", "Hip line from horizontal"],
   ["Turn (estimate)"],
-  ["shoulderTurn", "Chest turn", "Shoulder-line turn from square to the camera, or from address once marked. After analysis: − = backswing, + = open"],
-  ["hipTurn", "Pelvis turn", "Hip-line turn from square to the camera, or from address once marked. After analysis: − = backswing, + = open"],
+  ["shoulderTurn", "Chest turn", "Shoulder-line turn from square to the camera. After analysis: − = backswing, + = open"],
+  ["hipTurn", "Pelvis turn", "Hip-line turn from square to the camera. After analysis: − = backswing, + = open"],
   ["xFactor", "X-factor", "Difference between chest turn and pelvis turn"],
-  ["Sway (since address)"],
+  ["Sway", "bl"],
   ["chestSway", "Chest sway", "+ = toward target"],
   ["hipSway", "Pelvis sway", "+ = toward target"],
   ["headSway", "Head sway", "+ = toward target"],
-  ["Lift (since address)"],
+  ["Lift", "bl"],
   ["chestLift", "Chest lift", "+ = up"],
   ["hipLift", "Pelvis lift", "+ = up"],
   ["headVert", "Head lift", "+ = up"],
 ];
-$("metrics").innerHTML = ROWS.map(r => r.length === 1
-  ? `<tr><th colspan="2">${r[0]}</th></tr>`
-  : `<tr title="${r[2]}"><td>${r[1]}</td><td class="v" id="m_${r[0]}">—</td></tr>`).join("");
+// Sway and lift are measured from address, which the swing analysis finds. Those rows stay hidden until then.
+let rowClass = "";
+$("metrics").innerHTML = ROWS.map(r => {
+  if (r.length <= 2) { rowClass = r[1] || ""; return `<tr class="${rowClass}"><th colspan="2">${r[0]}</th></tr>`; }
+  return `<tr class="${rowClass}"><td>${r[1]}</td><td class="v" id="m_${r[0]}">—</td></tr>`;
+}).join("");
 
 const fmtDeg = v => v == null ? "—" : `${Math.round(v)}°`;
 const fmtIn = v => v == null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(1)} in`;
@@ -432,6 +442,7 @@ function showMetrics(m, force = false) {
   const now = performance.now();
   if (!force && mode === "live" && now - lastPanel < 100) return;
   lastPanel = now;
+  $("metricsPanel").classList.toggle("nobl", !baseline);
   const set = (k, v) => { $("m_" + k).textContent = v; };
   m = m || {};
   set("leadElbow", fmtDeg(m.leadElbow)); set("trailElbow", fmtDeg(m.trailElbow));
@@ -518,24 +529,97 @@ function enterLive() {
   $("playbar").hidden = true;
   $("overlayMsg").hidden = mode === "live";
   $("btnRecord").disabled = !(mode === "live" && liveLM);
-  $("btnAddress").disabled = mode !== "live";
-  clearAddress(); handPath = []; lastVideoTime = -1;
+  baseline = null; handPath = []; lastVideoTime = -1;
+  ring = []; shownEntry = null;
+  applyDelayUI();
   fps = { n: 0, t: performance.now(), value: 0 };
   if (mode === "live") { setStatus(modelInfo ? `Live (${modelInfo}).` : "Live. Loading model…"); const t = ++loopToken; requestAnimationFrame(() => liveLoop(t)); }
+}
+
+function applyDelayUI() {
+  const on = delayOn && mode === "live";
+  $("pipBox").hidden = !on;
+  $("delayBadge").hidden = !on;
 }
 
 function liveLoop(token) {
   if (token !== loopToken || mode !== "live") return;
   if (camVideo.readyState >= 2) {
+    let fresh = false;
     if (liveLM && camVideo.currentTime !== lastVideoTime) {
       lastVideoTime = camVideo.currentTime;
       let ts = performance.now(); if (ts <= lastTs) ts = lastTs + 1; lastTs = ts;
       liveResult = liveLM.detectForVideo(camVideo, ts);
+      fresh = true;
       tickFps();
     }
-    render(camVideo, liveResult);
+    if (delayOn) {
+      if (fresh) pushFrame(liveResult);
+      showDelayed();
+      drawPip();
+    } else {
+      render(camVideo, liveResult);
+    }
   }
   requestAnimationFrame(() => liveLoop(token));
+}
+
+// Keep each camera frame as a JPEG with its pose result. Encoding is skipped when the device falls behind.
+function pushFrame(res) {
+  const now = performance.now();
+  if (now - lastCap < 33 || pendingEncodes >= 2) return;
+  lastCap = now;
+  const w = camVideo.videoWidth, h = camVideo.videoHeight;
+  if (capCanvas.width !== w || capCanvas.height !== h) { capCanvas.width = w; capCanvas.height = h; }
+  capCtx.drawImage(camVideo, 0, 0, w, h);
+  const lm = res?.landmarks?.[0], wl = res?.worldLandmarks?.[0];
+  const entry = { t: now, w, h, blob: null, res: lm ? { landmarks: [lm.map(copyPt)], worldLandmarks: wl ? [wl.map(copyPt)] : [] } : null };
+  ring.push(entry);
+  pendingEncodes++;
+  capCanvas.toBlob(b => { entry.blob = b; pendingEncodes--; }, "image/jpeg", 0.8);
+}
+
+function showDelayed() {
+  const delayMs = +$("viewDelay").value * 1000, now = performance.now(), target = now - delayMs;
+  while (ring.length > 1 && ring[1].t <= target) ring.shift();
+  const e = ring.length && ring[0].t <= target ? ring[0] : null;
+  if (!e) {
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    shownEntry = null;
+    $("delayBadge").textContent = `Delayed view starts in ${Math.ceil(Math.max(0, delayMs - (now - (ring[0]?.t ?? now))) / 1000)} s`;
+    return;
+  }
+  $("delayBadge").textContent = `DELAYED ${delayMs / 1000} s`;
+  if (e === shownEntry || decoding || !e.blob) return;
+  decoding = true;
+  createImageBitmap(e.blob)
+    .then(bm => { if (delayOn && mode === "live") { render(bm, e.res, e.w, e.h); shownEntry = e; } bm.close(); })
+    .catch(() => { /* a dropped frame is fine */ })
+    .finally(() => { decoding = false; });
+}
+
+// Small live view for the corner while the main view is delayed.
+function drawPip() {
+  const w = camVideo.videoWidth, h = camVideo.videoHeight;
+  if (!w || !h) return;
+  const pw = 360, ph = Math.round(pw * h / w);
+  if (pip.width !== pw || pip.height !== ph) { pip.width = pw; pip.height = ph; }
+  const mirror = $("mirror").checked;
+  pipCtx.save();
+  if (mirror) { pipCtx.translate(pw, 0); pipCtx.scale(-1, 1); }
+  pipCtx.drawImage(camVideo, 0, 0, pw, ph);
+  pipCtx.restore();
+  const lm = liveResult?.landmarks?.[0];
+  if (!lm) return;
+  const leadKey = $("handed").value === "R" ? "L" : "R";
+  const pt = i => ({ x: (mirror ? 1 - lm[i].x : lm[i].x) * pw, y: lm[i].y * ph, v: lm[i].visibility ?? 1 });
+  pipCtx.lineWidth = 3; pipCtx.lineCap = "round";
+  for (const [a, b, k] of CONNECTIONS) {
+    const A = pt(a), B = pt(b);
+    if (Math.min(A.v, B.v) < VIS) continue;
+    pipCtx.strokeStyle = k === "c" ? "#fff" : k === leadKey ? "#3ddc84" : "#ff9f43";
+    pipCtx.beginPath(); pipCtx.moveTo(A.x, A.y); pipCtx.lineTo(B.x, B.y); pipCtx.stroke();
+  }
 }
 
 function tickFps() {
@@ -553,11 +637,24 @@ function pickMime() {
 }
 
 async function recordClip() {
+  if (cancelListen) { cancelListen(); return; }
   if (mode !== "live" || busy || !stream) return;
   if (!window.MediaRecorder) { setStatus("This browser can't record video."); return; }
-  busy = true; $("btnRecord").disabled = true;
-  await countdown(+$("delay").value);
-  if (mode !== "live") { busy = false; return; }
+  busy = true;
+  const resetButton = () => { $("btnRecord").textContent = "● Record swing"; $("btnRecord").disabled = !(mode === "live" && liveLM); };
+  if ($("soundStart").checked) {
+    $("btnRecord").textContent = "✕ Cancel";
+    const heard = await waitForSound();
+    resetButton();
+    if (!heard || mode !== "live") { busy = false; if (mode === "live") setStatus("Recording canceled."); return; }
+    beep(660, 0.08);
+    $("btnRecord").disabled = true;
+    await sleep(1500);
+  } else {
+    $("btnRecord").disabled = true;
+    await countdown(+$("delay").value);
+  }
+  if (mode !== "live") { busy = false; resetButton(); return; }
   const mime = pickMime(), chunks = [];
   const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 8e6 } : {});
   rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
@@ -585,15 +682,42 @@ async function countdown(sec) {
   $("big").textContent = "";
 }
 
-async function markAddressAction() {
-  if (mode === "playback") { markAddress(lastMetrics); return; }
-  if (mode !== "live" || busy) return;
-  busy = true; $("btnAddress").disabled = true;
-  setStatus("Get into your address position…");
-  await countdown(+$("delay").value);
-  markAddress(lastMetrics);
-  beep(880, 0.15);
-  busy = false; $("btnAddress").disabled = false;
+// Listens through the microphone for a sudden loud sound (a clap or a shouted "go"). The trigger level adapts to background noise.
+let cancelListen = null;
+async function waitForSound() {
+  let mic;
+  try {
+    mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) {
+    setStatus(e.name === "NotAllowedError" ? "Microphone permission was denied." : `Could not use the microphone: ${e.message}`);
+    return false;
+  }
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  try { await ac.resume(); } catch { /* resumes on first tap */ }
+  const analyser = ac.createAnalyser();
+  analyser.fftSize = 1024;
+  ac.createMediaStreamSource(mic).connect(analyser);
+  const buf = new Float32Array(analyser.fftSize);
+  let cancelled = false, heard = false, floor = 0.02, lastText = 0;
+  cancelListen = () => { cancelled = true; };
+  const t0 = performance.now();
+  while (!cancelled && mode === "live" && performance.now() - t0 < 180000) {
+    analyser.getFloatTimeDomainData(buf);
+    let peak = 0;
+    for (let i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i]));
+    const trigger = Math.max(0.1, floor * 6);
+    if (performance.now() - t0 > 800 && peak > trigger) { heard = true; break; }   // short warm-up ignores the tap on the button
+    floor = floor * 0.95 + Math.min(peak, trigger) * 0.05;
+    if (performance.now() - lastText > 150) {
+      lastText = performance.now();
+      setStatus(`Listening… clap or say "go" when you're set. Sound ${Math.round(peak * 100)}%, needs ${Math.round(trigger * 100)}%.`);
+    }
+    await sleep(20);
+  }
+  mic.getTracks().forEach(t => t.stop());
+  ac.close();
+  cancelListen = null;
+  return heard;
 }
 
 // ---------- Playback ----------
@@ -603,9 +727,10 @@ function openClip(blob, name) {
   $("download").href = clipUrl; $("download").download = name;
   mode = "playback"; loopToken++;
   resetAnalysis();
+  applyDelayUI();
   $("playbar").hidden = false; $("overlayMsg").hidden = true;
-  $("btnRecord").disabled = true; $("btnAddress").disabled = false;
-  clearAddress(); handPath = []; lastPbTime = 0;
+  $("btnRecord").disabled = true;
+  baseline = null; handPath = []; lastPbTime = 0;
   pbVideo.playbackRate = +$("speed").value;
   pbVideo.src = clipUrl;
   pbVideo.load();
@@ -736,7 +861,7 @@ async function analyzeSwing() {
   const token = analysisToken;
   analyzing = true;
   pbVideo.pause();
-  baseline = null; $("btnClearAddress").disabled = true;
+  baseline = null;
   $("btnAnalyze").disabled = true;
   const dt = 1 / +$("step").value, dur = pbVideo.duration;
   const frames = [];
@@ -757,7 +882,6 @@ async function analyzeSwing() {
   if (!res.ok) { baseline = null; setStatus(res.error); handPath = []; processPlaybackFrame(); return; }
   analysis = res;
   baseline = res.baseline;
-  $("btnClearAddress").disabled = false;
   renderSummary();
   setStatus(`Swing analyzed: ${frames.length} frames at ${Math.round(1 / dt)} fps. Click a phase to jump to it.`);
   handPath = [];
@@ -955,12 +1079,15 @@ function beep(freq, dur) {
 $("btnCamera").onclick = () => startCamera($("cameraSelect").value || undefined);
 $("cameraSelect").onchange = e => startCamera(e.target.value);
 $("model").onchange = e => loadModels(e.target.value);
-$("handed").onchange = () => { clearAddress(); if (mode === "playback") processPlaybackFrame(); };
+$("handed").onchange = () => { if (mode === "playback") analyzeSwing(); };   // handedness decides lead and trail, so re-run the analysis
 $("mirror").onchange = () => { if (mode === "playback") processPlaybackFrame(); };
 $("showPath").onchange = () => { if (mode === "playback") processPlaybackFrame(); };
 $("btnRecord").onclick = recordClip;
-$("btnAddress").onclick = markAddressAction;
-$("btnClearAddress").onclick = clearAddress;
+$("delayView").onchange = e => { delayOn = e.target.checked; ring = []; shownEntry = null; handPath = []; applyDelayUI(); };
+$("viewDelay").onchange = () => { shownEntry = null; };
+$("btnMetrics").onclick = e => { const hide = $("metricsPanel").hidden = !$("metricsPanel").hidden; e.target.classList.toggle("on", !hide); };
+$("btnSettings").onclick = e => { const open = $("settingsRow").hidden = !$("settingsRow").hidden; e.target.classList.toggle("on", !open); };
+if (window.innerWidth < 700) { $("metricsPanel").hidden = true; $("btnMetrics").classList.remove("on"); }   // on a phone the panel would cover the golfer
 $("fileInput").onchange = e => { const f = e.target.files[0]; if (f) openClip(f, f.name); e.target.value = ""; };
 $("btnLive").onclick = enterLive;
 $("btnPlay").onclick = togglePlay;
@@ -977,14 +1104,15 @@ document.addEventListener("keydown", e => {
   else if (e.key === "ArrowLeft") stepFrame(-1);
   else if (e.key === "ArrowRight") stepFrame(1);
   else if (e.key.toLowerCase() === "r") recordClip();
-  else if (e.key.toLowerCase() === "a") markAddressAction();
+  else if (e.key === "Escape") cancelListen?.();
 });
 
 ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, canvas.height);
 showMetrics(null, true);
 loadModels($("model").value).catch(e => { console.error(e); setStatus(`Could not load the pose model: ${e.message}`); });
 
-window.__golf = { get mode() { return mode; }, get metrics() { return lastMetrics; }, get baseline() { return baseline; }, get analysis() { return analysis; }, openClip, markAddress: () => markAddress(lastMetrics), stepFrame, get ready() { return !!imageLM; } };
+window.__golf = { get mode() { return mode; }, get metrics() { return lastMetrics; }, get baseline() { return baseline; }, get analysis() { return analysis; }, openClip, stepFrame, get ready() { return !!imageLM; },
+  delayInfo: () => ({ buffered: ring.length, shownAgeMs: shownEntry ? performance.now() - shownEntry.t : null }) };
 </script>
 </body>
 </html>
