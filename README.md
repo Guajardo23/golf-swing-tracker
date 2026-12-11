@@ -26,7 +26,13 @@ Tick **Delayed view** to show the camera a few seconds late (5 seconds by defaul
 
 ## Screen layout
 
-The video fills as much of the screen as it can. **Metrics** toggles the live numbers over the left side of the video (hidden by default on phones so they don't cover the golfer). Sway and lift appear once a swing has been analyzed, because they are measured from the address position the analysis finds.
+The video fills as much of the screen as it can. **Metrics** toggles the live numbers over the left side of the video (hidden by default on phones so they don't cover the golfer). The size menu next to it scales the numbers with the video:
+
+- **Small:** every number, compact.
+- **Large** (default): the ten key numbers, about twice the size.
+- **Extra large:** the six that matter most (chest turn, pelvis turn, X-factor, chest sway, pelvis sway, spine tilt) at a size meant to be read from across the room, such as an iPad on a stand 8 feet away.
+
+Sway and lift appear once a swing has been analyzed, because they are measured from the address position the analysis finds.
 
 ## What it measures
 
