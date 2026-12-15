@@ -41,28 +41,42 @@ Sway and lift appear once a swing has been analyzed, because they are measured f
 | Arms and legs | Lead and trail elbow, lead and trail knee |
 | Posture | Spine tilt, shoulder tilt, hip tilt |
 | Turn | Chest turn, pelvis turn, X-factor, max backswing turn |
-| Sway and lift | Chest, pelvis, and head movement since address (approximate inches) |
+| Sway, thrust, and lift | Chest, pelvis, and head sway since address on a face-on clip; pelvis thrust (toward or away from the ball) on a down-the-line clip; lift on either (approximate inches) |
 | Timing | Backswing time, downswing time, tempo ratio, kinematic sequence |
 
-Turn and sway numbers are designed for a face-on camera and are estimates. Phase detection also works on down-the-line clips. At 30 fps, downswing timing and the kinematic sequence are coarse; 60 fps or slow motion helps.
+Turn and sway numbers are designed for a face-on camera and are estimates. Pelvis thrust needs a down-the-line camera, because a face-on camera can't see movement toward the ball, so measuring all five training targets takes one face-on clip and one down-the-line clip. Phase detection works on both views. At 30 fps, downswing timing and the kinematic sequence are coarse; 60 fps or slow motion helps.
+
+**BCH** (club horizontal going back) is found from hand height: the club is level when the hands pass about hip height on the way back. On two sample swings checked against club detection, that rule landed within the window where the shaft was level, with some spread.
 
 ## Targets and colors
 
-The swing summary colors each value: green is inside the tour range, amber is close, and red is outside. The ranges come from published tour data:
+The swing summary colors each value: green is in target, amber is close, and red is outside.
+
+**Training targets** (BCH and Top):
+
+| Metric | Target |
+|---|---|
+| Pelvic sway at BCH | −1.5 in to −3 in (away from the target) |
+| Pelvic sway at Top | 0 in (green within ±0.5 in, amber within ±1.25 in) |
+| Pelvic turn at Top | 45° or more |
+| Shoulder turn at Top | 90° or more |
+| Pelvic thrust at Top | +1 in to −0.5 in (+ is toward the ball) |
+
+The max backswing chest and pelvis turn use the same 90°+ and 45°+ targets.
+
+**Other rows** use published tour ranges:
 
 | Metric | Target | Source |
 |---|---|---|
-| Chest turn at top / max | −80° to −105° | [TPI](https://cdn.site.mytpi.com/articles/swing/x-factor-why-more-isn't-always-better), [summary of 3D tour data](https://golfworldtrips.com/shoulder-turn-vs-hip-turn-in-backswing/) |
-| Pelvis turn at top / max | −35° to −55° | same |
-| X-factor at top | 35° to 55° (40° to 60° at transition) | TPI |
-| Chest turn at impact | +20° to +40° open | summary of 3D tour data |
+| X-factor at top | 35° to 55° (40° to 60° at transition) | [TPI](https://cdn.site.mytpi.com/articles/swing/x-factor-why-more-isn't-always-better) |
+| Chest turn at impact | +20° to +40° open | [summary of 3D tour data](https://golfworldtrips.com/shoulder-turn-vs-hip-turn-in-backswing/) |
 | Pelvis turn at impact | +30° to +45° open (tour ≈ 36°) | [GOLFTEC SwingTRU](https://www.golftec.ca/swingtru) |
-| Pelvis sway at top / impact | −1.7 to +0.5 in / +2.8 to +6.2 in | [MyGolfSpy tour data](https://mygolfspy.com/news-opinion/dont-sway-off-the-ball-myth-or-fact-heres-what-tour-players-do/) |
+| Pelvis sway at impact | +2.8 to +6.2 in | [MyGolfSpy tour data](https://mygolfspy.com/news-opinion/dont-sway-off-the-ball-myth-or-fact-heres-what-tour-players-do/) |
 | Chest and pelvis lift | slightly down at top, near address height at impact | [GEARS tour averages](https://note.com/keipro27/n/n8049d15499b3?hl=en) |
 | Tempo / downswing time | 2.7–3.3 : 1 / 0.20–0.35 s | [Tour Tempo ratios](https://www.golfbpm.com/blog/golf-swing-tempo) |
 | Kinematic sequence | Pelvis → Chest → Arms | [kinematic sequence research](https://www.ecoach360.com/blog/foundation-of-power-kinematic-sequence-ground-reaction-forces-part-1) |
 
-These are tour numbers, so most golfers improve by moving toward them. Don't force more turn than your flexibility allows. This app tends to read turn lower than 3D motion-capture systems. Down-the-line clips skip colors for turn and sway.
+These are tour numbers, so most golfers improve by moving toward them. Don't force more turn than your flexibility allows. This app tends to read turn lower than 3D motion-capture systems. Down-the-line clips skip colors for turn and sway, and face-on clips skip thrust.
 
 ## Privacy
 

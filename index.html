@@ -145,7 +145,7 @@
     <h2>Swing summary</h2>
     <table id="summaryTable"></table>
     <div class="stats" id="summaryStats"></div>
-    <div class="note legend-colors"><span class="good">In tour range</span><span class="near">Close</span><span class="off">Outside</span>Targets come from published tour 3D data. This app tends to read turn lower than 3D systems, so treat turn colors as a guide.</div>
+    <div class="note legend-colors"><span class="good">In target</span><span class="near">Close</span><span class="off">Outside</span>BCH and Top turn, sway, and thrust use your training targets. Other rows use published tour ranges. This app tends to read turn lower than 3D systems, so treat turn colors as a guide.</div>
     <div class="note" id="summaryNote"></div>
   </div>
 </main>
@@ -228,7 +228,8 @@ function computeMetrics(lm, wl, w, h) {
   const leadDir = Math.sign(lh.x - th.x) || 1;     // +1 if target is toward +x in the raw image
   const faceOn = Math.abs(lh.x - th.x) > 0.2 * torsoPx;
 
-  const m = { nose, lw, midSh, midHip, torsoPx, leadDir, headSize: dist(lEar, rEar), shW: ls.x - ts.x, hipW: lh.x - th.x };
+  const m = { nose, lw, midSh, midHip, torsoPx, leadDir, headSize: dist(lEar, rEar), shW: ls.x - ts.x, hipW: lh.x - th.x,
+    footDir: Math.sign(lm[31].x + lm[32].x - lm[29].x - lm[30].x) || 1 };
   m.leadElbow = ang(ls, le, lw);
   m.trailElbow = ang(ts, te, tw);
   m.leadKnee = ang(lh, lk, la);
@@ -274,17 +275,16 @@ function computeMetrics(lm, wl, w, h) {
 
   if (baseline) {
     const k = baseline.inPerPx, d = baseline.leadDir;
-    if (ok(nose)) {
-      m.headSway = (nose.x - baseline.nose.x) * k * d;
-      m.headVert = -(nose.y - baseline.nose.y) * k;
-    }
-    if (ok(ls, ts)) {
-      m.chestSway = (midSh.x - baseline.midSh.x) * k * d;
-      m.chestLift = -(midSh.y - baseline.midSh.y) * k;
-    }
-    if (ok(lh, th)) {
-      m.hipSway = (midHip.x - baseline.midHip.x) * k * d;
-      m.hipLift = -(midHip.y - baseline.midHip.y) * k;
+    if (ok(nose)) m.headVert = -(nose.y - baseline.nose.y) * k;
+    if (ok(ls, ts)) m.chestLift = -(midSh.y - baseline.midSh.y) * k;
+    if (ok(lh, th)) m.hipLift = -(midHip.y - baseline.midHip.y) * k;
+    if (baseline.profile) {
+      // Down-the-line: sideways movement in the picture is movement toward or away from the ball (thrust). Lateral sway is not visible.
+      if (ok(lh, th)) m.hipThrust = (midHip.x - baseline.midHip.x) * k * baseline.footDir;
+    } else {
+      if (ok(nose)) m.headSway = (nose.x - baseline.nose.x) * k * d;
+      if (ok(ls, ts)) m.chestSway = (midSh.x - baseline.midSh.x) * k * d;
+      if (ok(lh, th)) m.hipSway = (midHip.x - baseline.midHip.x) * k * d;
     }
   }
   return m;
@@ -298,6 +298,8 @@ function makeBaseline(m) {
     headR: Math.max(m.headSize * 1.4, m.torsoPx * 0.2),
     shoulderTurnRaw: m.shoulderTurnRaw, hipTurnRaw: m.hipTurnRaw,
     shW: m.shW, hipW: m.hipW, torsoPx: m.torsoPx,
+    profile: Math.abs(m.shW) < 0.55 * m.torsoPx,   // down-the-line view
+    footDir: m.footDir,                            // which way the toes point, i.e. toward the ball when viewed down the line
     turnSign: analysis?.turnSign,
   };
 }
@@ -425,6 +427,7 @@ const ROWS = [
   ["Sway", "bl"],
   ["chestSway", "Chest sway", "+ = toward target"],
   ["hipSway", "Pelvis sway", "+ = toward target"],
+  ["hipThrust", "Pelvis thrust", "+ = toward the ball. Measured on a down-the-line clip"],
   ["headSway", "Head sway", "+ = toward target"],
   ["Lift", "bl"],
   ["chestLift", "Chest lift", "+ = up"],
@@ -433,12 +436,12 @@ const ROWS = [
 ];
 // Sway and lift are measured from address, which the swing analysis finds. Those rows stay hidden until then.
 // The Large and Extra large sizes show only the key rows, which are the ones worth reading from across the room.
-const KEY_ROWS = new Set(["leadElbow", "leadKnee", "spine", "shoulderTurn", "hipTurn", "xFactor", "chestSway", "hipSway", "headSway", "hipLift"]);
-const XL_ROWS = new Set(["shoulderTurn", "hipTurn", "xFactor", "chestSway", "hipSway", "spine"]);
+const KEY_ROWS = new Set(["leadElbow", "leadKnee", "spine", "shoulderTurn", "hipTurn", "xFactor", "chestSway", "hipSway", "hipThrust", "headSway", "hipLift"]);
+const XL_ROWS = new Set(["shoulderTurn", "hipTurn", "hipSway", "hipThrust", "xFactor"]);
 let rowClass = "";
 $("metrics").innerHTML = ROWS.map(r => {
   if (r.length <= 2) { rowClass = r[1] || ""; return `<tr class="${rowClass}"><th colspan="2">${r[0]}</th></tr>`; }
-  return `<tr class="${rowClass} ${KEY_ROWS.has(r[0]) ? "key" : ""} ${XL_ROWS.has(r[0]) ? "xk" : ""}"><td>${r[1]}</td><td class="v" id="m_${r[0]}">—</td></tr>`;
+  return `<tr data-k="${r[0]}" class="${rowClass} ${KEY_ROWS.has(r[0]) ? "key" : ""} ${XL_ROWS.has(r[0]) ? "xk" : ""}"><td>${r[1]}</td><td class="v" id="m_${r[0]}">—</td></tr>`;
 }).join("");
 
 // Scale the numbers with the video so they stay readable on a big screen at a distance.
@@ -467,7 +470,13 @@ function showMetrics(m, force = false) {
   set("spine", m.spine == null ? "—" : `${Math.round(m.spine)}° ${m.spineDir}`);
   set("shoulderTilt", fmtTilt(m.shoulderTilt)); set("hipTilt", fmtTilt(m.hipTilt));
   set("shoulderTurn", fmtTurn(m.shoulderTurn)); set("hipTurn", fmtTurn(m.hipTurn)); set("xFactor", fmtDeg(m.xFactor));
-  set("chestSway", fmtIn(m.chestSway)); set("hipSway", fmtIn(m.hipSway)); set("headSway", fmtIn(m.headSway));
+  set("chestSway", fmtIn(m.chestSway)); set("hipSway", fmtIn(m.hipSway)); set("headSway", fmtIn(m.headSway)); set("hipThrust", fmtIn(m.hipThrust));
+  // A face-on clip measures sway and a down-the-line clip measures thrust, so show only the one that applies.
+  document.querySelectorAll("#metrics tr[data-k]").forEach(tr => {
+    const k = tr.dataset.k;
+    const hide = baseline && (baseline.profile ? ["chestSway", "hipSway", "headSway"].includes(k) : k === "hipThrust");
+    tr.style.display = hide ? "none" : "";
+  });
   set("chestLift", fmtIn(m.chestLift)); set("hipLift", fmtIn(m.hipLift)); set("headVert", fmtIn(m.headVert));
 }
 
@@ -814,15 +823,16 @@ function togglePlay() {
 }
 
 // ---------- Swing analysis ----------
-const PHASES = [["address", "Address"], ["takeaway", "Takeaway"], ["top", "Top"], ["transition", "Transition"], ["impact", "Impact"], ["finish", "Finish"]];
+const PHASES = [["address", "Address"], ["takeaway", "Takeaway"], ["bch", "BCH"], ["top", "Top"], ["transition", "Transition"], ["impact", "Impact"], ["finish", "Finish"]];
 const PHASE_NAME = Object.fromEntries(PHASES);
-const SUMMARY_COLS = ["top", "transition", "impact"];
+const SUMMARY_COLS = ["bch", "top", "transition", "impact"];
 const SUMMARY_ROWS = [
   ["shoulderTurn", "Chest turn", fmtSigned],
   ["hipTurn", "Pelvis turn", fmtSigned],
   ["xFactor", "X-factor", fmtDeg],
   ["chestSway", "Chest sway", fmtIn],
   ["hipSway", "Pelvis sway", fmtIn],
+  ["hipThrust", "Pelvis thrust", fmtIn],
   ["headSway", "Head sway", fmtIn],
   ["chestLift", "Chest lift", fmtIn],
   ["hipLift", "Pelvis lift", fmtIn],
@@ -832,22 +842,30 @@ const SUMMARY_ROWS = [
   ["spine", "Spine tilt", fmtDeg],
 ];
 
-// Target ranges [low, high, closeMargin] from published tour data (sources in README.md).
+// Target ranges [low, high, closeMargin, optional label]. BCH and Top turn, sway, and thrust targets are the training goals
+// (pelvic sway BCH -1.5 to -3 in, pelvic sway Top 0 in with a 0.5 in tolerance, pelvic turn Top 45+, shoulder turn Top 90+, pelvic thrust Top +1 to -0.5 in).
+// The rest come from published tour data (sources in README.md).
 const TARGETS = {
-  top: { shoulderTurn: [-105, -80, 15], hipTurn: [-55, -35, 10], xFactor: [35, 55, 10], hipSway: [-1.7, 0.5, 1], chestLift: [-2.5, 0, 1], hipLift: [-2, 0, 1] },
+  bch: { hipSway: [-3, -1.5, 0.75] },
+  top: { shoulderTurn: [-Infinity, -90, 15, "90°+"], hipTurn: [-Infinity, -45, 10, "45°+"], hipSway: [-0.5, 0.5, 0.75], hipThrust: [-0.5, 1, 0.75],
+    xFactor: [35, 55, 10], chestLift: [-2.5, 0, 1], hipLift: [-2, 0, 1] },
   transition: { xFactor: [40, 60, 10] },
   impact: { shoulderTurn: [20, 40, 10], hipTurn: [30, 45, 10], hipSway: [2.8, 6.2, 1.5], chestLift: [0, 1.5, 1], hipLift: [-0.5, 1, 1] },
-  stats: { maxChest: [-105, -80, 15], maxPelvis: [-55, -35, 10], tempo: [2.7, 3.3, 0.5], downswing: [0.2, 0.35, 0.1] },
+  stats: { maxChest: [-Infinity, -90, 15, "90°+"], maxPelvis: [-Infinity, -45, 10, "45°+"], tempo: [2.7, 3.3, 0.5], downswing: [0.2, 0.35, 0.1] },
 };
 const FACE_ON_ONLY = new Set(["shoulderTurn", "hipTurn", "xFactor", "hipSway", "maxChest", "maxPelvis"]);
+const PROFILE_ONLY = new Set(["hipThrust"]);
 const rating = (v, t) => v == null || !t ? "" : v >= t[0] && v <= t[1] ? "good" : v >= t[0] - t[2] && v <= t[1] + t[2] ? "near" : "off";
 function targetFor(group, key) {
-  if (analysis?.shoulderWidth < 0.55 && FACE_ON_ONLY.has(key)) return null;   // down-the-line view
+  const profile = analysis?.shoulderWidth < 0.55;   // down-the-line view
+  if (profile && FACE_ON_ONLY.has(key)) return null;
+  if (!profile && PROFILE_ONLY.has(key)) return null;
   return TARGETS[group]?.[key] || null;
 }
+const targetText = (t, fmt) => t[3] || `${fmt(t[0])} to ${fmt(t[1])}`;
 function ratedCell(value, target, fmt) {
   const cls = rating(value, target);
-  const tgt = target ? `<span class="tgt">${fmt(target[0])} to ${fmt(target[1])}</span>` : "";
+  const tgt = target ? `<span class="tgt">${targetText(target, fmt)}</span>` : "";
   return `<td class="v ${cls}">${fmt(value)}${tgt}</td>`;
 }
 
@@ -942,11 +960,15 @@ function buildAnalysis(frames, dt, w, h) {
   // Try the fastest downward hand movements in order; tracking glitches near the top can look fast but go nowhere.
   const findSwing = peak => {
     const isStill = i => i >= 2 && [i, i - 1, i - 2].every(j => speed[j] < 0.08 * speed[peak]);
+    // Hands rest at their lowest before the swing, so an address frame has to be near that height. A pause in the
+    // backswing of a slowed-down clip can look still but is much higher.
+    const lowY = [...sy.slice(0, peak + 1)].sort((a, b) => a - b);
+    const restY = lowY[Math.floor(lowY.length * 0.9)];
     // Walk back from the peak: the highest hands seen is the top; the first still, low-hands frame before it is address.
     let top = peak, address = 0;
     for (let i = peak; i >= 0; i--) {
       if (sy[i] < sy[top]) top = i;
-      if (i < top && sy[i] > sy[top] + 0.8 * T && isStill(i)) { address = i; break; }
+      if (i < top && sy[i] > sy[top] + 0.8 * T && sy[i] >= restY - 0.3 * T && isStill(i)) { address = i; break; }
     }
     // Impact: lowest hands after the top, before the hands come back up in the follow-through.
     let impact = top;
@@ -966,6 +988,10 @@ function buildAnalysis(frames, dt, w, h) {
 
   let takeaway = address;
   for (let i = address + 1; i <= top; i++) if (Math.hypot(sx[i] - sx[address], sy[i] - sy[address]) > 0.08 * T) { takeaway = i; break; }
+  // BCH: the backswing frame where the club is level. Checked against club detection on two swings, the club is level
+  // when the hands are about 0 to 0.12 torso lengths above hip height, so the trigger is the middle of that.
+  let bch = null;
+  for (let i = takeaway; i < top; i++) if (sy[i] <= -0.06 * T) { bch = i; break; }
   let transition = Math.min(top + 1, impact);
   for (let i = top + 1; i <= impact; i++) if (sy[i] > sy[top] + 0.1 * T) { transition = i; break; }
   // Finish: highest hands after impact, until the golfer holds still.
@@ -1020,7 +1046,7 @@ function buildAnalysis(frames, dt, w, h) {
   return {
     ok: true, dt, frames, M, baseline: base, turnSign: base.turnSign,
     shoulderWidth: Math.abs(base.shW) / base.torsoPx,
-    phases: { address, takeaway, top, transition, impact, finish },
+    phases: { address, takeaway, ...(bch != null ? { bch } : {}), top, transition, impact, finish },
     maxChest: backChest.length ? Math.min(...backChest) : null,
     maxPelvis: backPelvis.length ? Math.min(...backPelvis) : null,
     backswing: (top - takeaway) * dt, downswing: (impact - top) * dt,
@@ -1030,11 +1056,14 @@ function buildAnalysis(frames, dt, w, h) {
 
 function renderSummary() {
   const a = analysis, P = a.phases;
-  $("phaseBar").innerHTML = PHASES.map(([k, label]) => `<button data-phase="${k}">${label}<span>${a.frames[P[k]].t.toFixed(2)} s</span></button>`).join("");
+  const phases = PHASES.filter(([k]) => P[k] != null), cols = SUMMARY_COLS.filter(c => P[c] != null);
+  $("phaseBar").innerHTML = phases.map(([k, label]) => `<button data-phase="${k}">${label}<span>${a.frames[P[k]].t.toFixed(2)} s</span></button>`).join("");
   $("phaseBar").hidden = false;
+  // Face-on clips measure sway and down-the-line clips measure thrust, so rows with nothing to show are left out.
+  const rows = SUMMARY_ROWS.filter(([k]) => cols.some(c => a.M[P[c]]?.[k] != null));
   $("summaryTable").innerHTML =
-    `<tr><th></th>${SUMMARY_COLS.map(c => `<th><button data-phase="${c}">${PHASE_NAME[c]}</button></th>`).join("")}</tr>` +
-    SUMMARY_ROWS.map(([k, label, f]) => `<tr><td>${label}</td>${SUMMARY_COLS.map(c => ratedCell(a.M[P[c]]?.[k], targetFor(c, k), f)).join("")}</tr>`).join("");
+    `<tr><th></th>${cols.map(c => `<th><button data-phase="${c}">${PHASE_NAME[c]}</button></th>`).join("")}</tr>` +
+    rows.map(([k, label, f]) => `<tr><td>${label}</td>${cols.map(c => ratedCell(a.M[P[c]]?.[k], targetFor(c, k), f)).join("")}</tr>`).join("");
   const order = a.seq.map(s => s.name);
   const ideal = order.join() === "Pelvis,Chest,Arms";
   const slow = +$("slowmo").value;
@@ -1043,7 +1072,7 @@ function renderSummary() {
   const sec = v => `${v.toFixed(2)} s`, ratio = v => v == null ? "—" : `${v.toFixed(1)} : 1`;
   const stat = (label, value, key, fmt) => {
     const t = targetFor("stats", key);
-    return `<div><span>${label}</span><b class="${rating(value, t)}">${fmt(value)}${t ? `<span class="tgt">${fmt(t[0])} to ${fmt(t[1])}</span>` : ""}</b></div>`;
+    return `<div><span>${label}</span><b class="${rating(value, t)}">${fmt(value)}${t ? `<span class="tgt">${targetText(t, fmt)}</span>` : ""}</b></div>`;
   };
   $("summaryStats").innerHTML = [
     stat("Max chest turn (backswing)", a.maxChest, "maxChest", fmtSigned),
@@ -1054,24 +1083,26 @@ function renderSummary() {
     `<div><span>Kinematic sequence (rough)</span><b class="${ideal ? "good" : "off"}">${order.join(" → ")}<span class="tgt">Pelvis → Chest → Arms</span></b></div>`,
   ].join("");
   const peaks = a.seq.map(s => `${s.name} ${Math.round(s.v * slow)}°/s`).join(", ");
+  const profile = a.shoulderWidth < 0.55;
   $("summaryNote").textContent =
-    `Turns: − = backswing, + = open toward target. Sway: + = toward target. Lift: + = up. Distances are approximate inches. ` +
+    `Turns: − = backswing, + = open toward target. Sway: + = toward target. Thrust: + = toward the ball. Lift: + = up. Distances are approximate inches. ` +
+    `BCH is the frame where the club is level going back, found from hand height. ` +
     `Peak rotation speeds: ${peaks}. Ideal sequence is Pelvis → Chest → Arms` +
     (a.dt / slow > 1 / 59 ? "; at 30 fps the sequence and downswing time are coarse, so 60 fps or slow-motion video works better." : ".") +
     (slow === 1 && a.downswing > 0.6 ? " The downswing looks slow for real time. If this is slow-motion video, set Slow-mo so times are correct." : "") +
-    (a.shoulderWidth < 0.55 ? " This looks like a down-the-line view. Phases and timing still work, but turn, sway, and tilt numbers need a face-on camera." : "");
+    (profile ? " This is a down-the-line view, so pelvis thrust is measured and turn and sway are hidden. Record a face-on clip for turn and sway." : " This is a face-on view, so pelvis thrust is not shown. Record a down-the-line clip for thrust.");
   $("summary").hidden = false;
 }
 
 function jumpToPhase(k) {
-  if (!analysis || analyzing) return;
+  if (!analysis || analyzing || analysis.phases[k] == null) return;
   pbVideo.pause();
   pbVideo.currentTime = analysis.frames[analysis.phases[k]].t;
 }
 
 function markCurrentPhase(t) {
   let current = null;
-  if (analysis) for (const [k] of PHASES) if (Math.abs(analysis.frames[analysis.phases[k]].t - t) < analysis.dt / 2) current = k;
+  if (analysis) for (const [k] of PHASES) if (analysis.phases[k] != null && Math.abs(analysis.frames[analysis.phases[k]].t - t) < analysis.dt / 2) current = k;
   document.querySelectorAll("#phaseBar button").forEach(b => b.classList.toggle("current", b.dataset.phase === current));
   if (current) label(PHASE_NAME[current].toUpperCase(), canvas.width - 110 * canvas.height / 720, 36 * canvas.height / 720, "#ffd60a", canvas.height / 720 * 1.4);
 }
