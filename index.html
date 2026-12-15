@@ -38,6 +38,13 @@
   #big { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:min(30vw, 260px); font-weight:800; color:#fff; text-shadow:0 0 24px #000; pointer-events:none; }
   #recBadge { position:absolute; top:10px; left:50%; transform:translateX(-50%); background:#d32f2f; color:#fff; font-weight:700; padding:6px 12px; border-radius:6px; font-size:20px; }
   #delayBadge { position:absolute; left:50%; bottom:10px; transform:translateX(-50%); background:rgba(0,0,0,.65); color:#ffd60a; font-weight:700; padding:4px 12px; border-radius:6px; pointer-events:none; white-space:nowrap; }
+  #coachBox { --fh:720px; position:absolute; left:.5em; bottom:.5em; max-width:68%; font-size:max(13px, calc(var(--fh) * .036)); background:rgba(10,12,16,.78); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px); border-radius:.5em; padding:.35em .7em; line-height:1.3; pointer-events:none; }
+  #coachBox .cstate { color:var(--dim); }
+  #coachBox .crow { font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  #coachBox small { font-weight:400; color:var(--dim); font-size:.75em; }
+  #coachBox .hit { color:#3ddc84; } #coachBox .miss { color:#ff6b6b; } #coachBox .pend { color:#e8ecf1; }
+  #coachBox .dots { letter-spacing:.12em; margin-top:.1em; }
+  input[type=number] { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 8px; font:inherit; width:4.5em; }
   #pipBox { position:absolute; right:8px; top:8px; width:26%; min-width:96px; max-width:320px; border:2px solid var(--lead); border-radius:8px; overflow:hidden; background:#000; box-shadow:0 2px 10px rgba(0,0,0,.6); }
   #pipBox canvas { display:block; width:100%; height:auto; }
   #pipBox span { position:absolute; left:4px; top:4px; background:#d32f2f; color:#fff; font:700 11px system-ui, sans-serif; padding:1px 6px; border-radius:4px; }
@@ -99,6 +106,7 @@
   <label class="button" for="fileInput" style="color:var(--text)">Open video…</label>
   <input type="file" id="fileInput" accept="video/*" hidden>
   <button id="btnMetrics" class="on">Metrics</button>
+  <button id="btnCoach" title="Dings when you reach your shoulder and pelvis turn targets during the backswing, a buzz at the top if you missed one, and a spoken summary after the swing. Needs a face-on camera.">🔔 Coach</button>
   <select id="metricsSize" title="Size of the numbers over the video. Large shows the key numbers. Extra large shows the six that matter most, sized to read from across the room."><option value="s">Small</option><option value="l" selected>Large</option><option value="xl">Extra large</option></select>
   <button id="btnSettings">⚙ Settings</button>
 </div>
@@ -110,6 +118,10 @@
   <label title="Seconds between pressing Record swing and the recording starting, so you can walk to the ball">Countdown <select id="delay"><option>0</option><option>3</option><option>5</option><option selected>7</option><option>10</option></select> s</label>
   <label>Length <select id="duration"><option>3</option><option selected>5</option><option>8</option><option>10</option></select> s</label>
   <label title="Press Record swing, get set, then clap or say GO loudly. Recording starts about a second and a half later, after a beep. Needs microphone access."><input type="checkbox" id="soundStart"> Start on clap or "go"</label>
+  <span class="sep"></span>
+  <label title="Coach dings when your shoulder turn reaches this many degrees. Lower it if the app reads lower than your coach's system.">Shoulder target <input type="number" id="shTarget" value="90" min="30" max="150" step="1" inputmode="numeric">°</label>
+  <label title="Coach dings when your pelvis turn reaches this many degrees.">Pelvis target <input type="number" id="hpTarget" value="45" min="10" max="100" step="1" inputmode="numeric">°</label>
+  <label><input type="checkbox" id="speakResult" checked> Speak result</label>
 </div>
 
 <main>
@@ -125,6 +137,7 @@
       <div id="big"></div>
       <div id="recBadge" hidden>● REC</div>
       <div id="delayBadge" hidden></div>
+      <div id="coachBox" hidden></div>
     </div>
   </div>
   <div class="playbar" id="playbar" hidden>
@@ -558,6 +571,7 @@ function enterLive() {
   baseline = null; handPath = []; lastVideoTime = -1;
   ring = []; shownEntry = null;
   applyDelayUI();
+  coachReset();
   fps = { n: 0, t: performance.now(), value: 0 };
   if (mode === "live") { setStatus(modelInfo ? `Live (${modelInfo}).` : "Live. Loading model…"); const t = ++loopToken; requestAnimationFrame(() => liveLoop(t)); }
 }
@@ -578,6 +592,7 @@ function liveLoop(token) {
       liveResult = liveLM.detectForVideo(camVideo, ts);
       fresh = true;
       tickFps();
+      if (coachOn) coachStep(liveResult, camVideo.videoWidth, camVideo.videoHeight, performance.now());
     }
     if (delayOn) {
       if (fresh) pushFrame(liveResult);
@@ -754,6 +769,7 @@ function openClip(blob, name) {
   mode = "playback"; loopToken++;
   resetAnalysis();
   applyDelayUI();
+  applyCoachUI();
   $("playbar").hidden = false; $("overlayMsg").hidden = true;
   $("btnRecord").disabled = true;
   baseline = null; handPath = []; lastPbTime = 0;
@@ -1107,12 +1123,164 @@ function markCurrentPhase(t) {
   if (current) label(PHASE_NAME[current].toUpperCase(), canvas.width - 110 * canvas.height / 720, 36 * canvas.height / 720, "#ffd60a", canvas.height / 720 * 1.4);
 }
 
+// ---------- Coach sounds ----------
+// Watches the live pose for one swing at a time: stand still at address to arm, ding when each turn target is reached
+// during the backswing, buzz at the top if one was missed, then speak the peak numbers after the swing.
+let coachOn = false;
+const coach = { state: "waiting", buf: [], hist: [], logs: [], note: "" };
+let coachDrawn = 0;
+const coachLog = e => { coach.logs.push(e); if (coach.logs.length > 300) coach.logs.shift(); };
+const coachTargets = () => ({ sh: +$("shTarget").value || 90, hp: +$("hpTarget").value || 45 });
+const median3 = a => [...a.slice(-3)].sort((x, y) => x - y)[Math.floor(a.slice(-3).length / 2)];
+
+function tone(freq, dur, type = "sine", gain = 0.35) {
+  try {
+    audioCtx ??= new AudioContext();
+    const t = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(t); o.stop(t + dur);
+  } catch { /* audio is optional */ }
+}
+const ding = f => { tone(f, 0.7); tone(f * 2, 0.4, "sine", 0.12); };
+const buzz = () => { tone(140, 0.45, "sawtooth", 0.3); tone(147, 0.45, "square", 0.1); };
+function speak(text) {
+  coachLog("speak:" + text);
+  try { if ($("speakResult").checked && window.speechSynthesis) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } } catch { /* optional */ }
+}
+
+function coachReset() {
+  coach.state = "waiting"; coach.buf = []; coach.note = "";
+  if (mode === "live") baseline = null;
+  coachUI(true);
+}
+
+function applyCoachUI() {
+  $("coachBox").hidden = !(coachOn && mode === "live");
+  $("btnCoach").classList.toggle("on", coachOn);
+}
+
+function coachUI(force = false) {
+  const now = performance.now();
+  if (!force && now - coachDrawn < 100) return;
+  coachDrawn = now;
+  applyCoachUI();
+  if (!coachOn) return;
+  const { sh: shT, hp: hpT } = coachTargets(), c = coach;
+  // Hit: value with a check. Not hit: value with the goal beside it.
+  const line = (name, v, hit, target) => `<div class="crow ${hit ? "hit" : c.state === "back" ? "pend" : "miss"}">${name} ${Math.round(v || 0)}°${hit ? " ✓" : ` <small>goal ${target}°</small>`}</div>`;
+  let state, rows = "";
+  if (c.state === "waiting") state = c.note || "Stand still at address to arm the coach";
+  else if (c.state === "ready") state = "Armed. Swing when you're ready";
+  else if (c.state === "back") { state = "Backswing…"; rows = line("Shoulders", c.shPeak, c.hitSh, shT) + line("Pelvis", c.hpPeak, c.hitHp, hpT); }
+  else state = c.last?.hit ? "Both targets hit" : "Missed a target";
+  if (c.state !== "back" && c.last) rows = line("Shoulders", c.last.sh, c.last.hitSh, shT) + line("Pelvis", c.last.hp, c.last.hitHp, hpT);
+  const dots = c.hist.map(h => `<span class="${h.hit ? "hit" : "miss"}">●</span>`).join("");
+  const score = c.hist.length ? `${c.hist.filter(h => h.hit).length} of ${c.hist.length}` : "";
+  $("coachBox").innerHTML = `<div class="cstate">${state}</div>${rows}${dots ? `<div class="dots">${dots} <small>${score}</small></div>` : ""}`;
+}
+
+function coachStep(res, w, h, now) {
+  const lm = res?.landmarks?.[0], wl = res?.worldLandmarks?.[0];
+  if (!lm || !wl) return;
+  const m = computeMetrics(lm, wl, w, h);
+  if (!m.torsoPx || !m.worldTorso) return;
+  const T = m.torsoPx;
+  // Hands relative to the pelvis, so swaying or stepping doesn't look like a swing.
+  const hx = ((lm[15].x + lm[16].x) - (lm[23].x + lm[24].x)) / 2 * w, hy = ((lm[15].y + lm[16].y) - (lm[23].y + lm[24].y)) / 2 * h;
+  const { sh: shT, hp: hpT } = coachTargets(), c = coach;
+  const range = (a, k) => Math.max(...a.map(e => e[k])) - Math.min(...a.map(e => e[k]));
+
+  if (c.state === "waiting") {
+    const visible = [11, 12, 23, 24, 27, 28].every(i => (lm[i].visibility ?? 1) >= 0.5);
+    c.buf.push({ t: now, hx, hy, ok: visible });
+    while (c.buf.length && now - c.buf[0].t > 900) c.buf.shift();
+    const still = c.buf.length > 5 && now - c.buf[0].t >= 800 && c.buf.every(e => e.ok) && range(c.buf, "hx") <= 0.06 * T && range(c.buf, "hy") <= 0.06 * T && hy >= 0.05 * T;
+    if (still) {
+      const b = makeBaseline(m);
+      if (b.profile) { c.note = "Turn to face the camera. The coach needs a face-on view"; c.buf = []; coachUI(); return; }
+      baseline = b;
+      Object.assign(c, { state: "ready", addr: { hx, hy, T }, buf: [] });
+      tone(520, 0.12, "sine", 0.2);
+      coachLog("armed");
+      coachUI(true);
+    } else coachUI();
+    return;
+  }
+
+  if (c.state === "ready") {
+    if (Math.hypot(hx - c.addr.hx, hy - c.addr.hy) > 0.10 * c.addr.T) {
+      Object.assign(c, { state: "back", start: now, minHy: hy, shPeak: 0, hpPeak: 0, hitSh: false, hitHp: false, shRun: 0, hpRun: 0, shVals: [], hpVals: [] });
+      coachLog("takeaway");
+      coachUI(true);
+    }
+    return;
+  }
+
+  if (c.state === "back") {
+    // Turn is measured from address by how much the shoulder and hip lines narrow. Two frames in a row at the target count, so one bad frame can't ding.
+    const s = m.shoulderTurn, p = m.hipTurn;
+    if (s != null) { c.shVals.push(s); c.shPeak = Math.max(c.shPeak, median3(c.shVals)); }
+    if (p != null) { c.hpVals.push(p); c.hpPeak = Math.max(c.hpPeak, median3(c.hpVals)); }
+    c.shRun = c.shPeak >= shT ? c.shRun + 1 : 0;
+    c.hpRun = c.hpPeak >= hpT ? c.hpRun + 1 : 0;
+    if (!c.hitSh && c.shRun >= 2) { c.hitSh = true; ding(880); coachLog("ding:shoulder"); }
+    if (!c.hitHp && c.hpRun >= 2) { c.hitHp = true; ding(1175); coachLog("ding:pelvis"); }
+    c.minHy = Math.min(c.minHy, hy);
+    if (hy - c.minHy > 0.15 * c.addr.T && now - c.start > 250) {
+      // Hands have started back down: that's the top.
+      const hit = c.hitSh && c.hitHp;
+      c.last = { sh: c.shPeak, hp: c.hpPeak, hitSh: c.hitSh, hitHp: c.hitHp, hit };
+      c.hist.push(c.last); if (c.hist.length > 10) c.hist.shift();
+      if (!hit) { buzz(); coachLog("buzz"); }
+      coachLog(`result:sh=${Math.round(c.shPeak)},hp=${Math.round(c.hpPeak)},hit=${hit}`);
+      Object.assign(c, { state: "down", topT: now, buf: [] });
+      coachUI(true);
+    } else if (now - c.start > 4500) coachReset();
+    else coachUI();
+    return;
+  }
+
+  if (c.state === "down") {
+    // Speak once the follow-through settles, or after 2.5 s at most.
+    c.buf.push({ t: now, hx, hy });
+    while (c.buf.length && now - c.buf[0].t > 400) c.buf.shift();
+    const settled = now - c.topT > 800 && c.buf.length > 3 && now - c.buf[0].t >= 350 && range(c.buf, "hx") <= 0.08 * T && range(c.buf, "hy") <= 0.08 * T;
+    if (settled || now - c.topT > 2500) {
+      speak(`Shoulders ${Math.round(c.last.sh)}. Pelvis ${Math.round(c.last.hp)}.`);
+      Object.assign(c, { state: "cool", coolT: now });
+    }
+    return;
+  }
+
+  if (c.state === "cool" && now - c.coolT > 1500) coachReset();
+}
+
+function saveCoachSettings() {
+  try { localStorage.setItem("golfSwingCoach", JSON.stringify({ on: coachOn, sh: $("shTarget").value, hp: $("hpTarget").value, speak: $("speakResult").checked })); } catch { /* optional */ }
+}
+
+// The turn targets also color the swing summary.
+function applyTurnTargets() {
+  const { sh, hp } = coachTargets();
+  TARGETS.top.shoulderTurn = [-Infinity, -sh, 15, `${sh}°+`];
+  TARGETS.top.hipTurn = [-Infinity, -hp, 10, `${hp}°+`];
+  TARGETS.stats.maxChest = [-Infinity, -sh, 15, `${sh}°+`];
+  TARGETS.stats.maxPelvis = [-Infinity, -hp, 10, `${hp}°+`];
+  if (analysis) renderSummary();
+}
+
 // ---------- Misc ----------
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function setStatus(t) { $("status").textContent = t; }
 let audioCtx;
-// iOS only allows sound from an AudioContext created or resumed during a tap.
-document.addEventListener("pointerdown", () => { try { audioCtx ??= new AudioContext(); audioCtx.resume(); } catch { /* optional */ } });
+// iOS only allows sound and speech from a tap, so unlock both on the first one.
+let speechUnlocked = false;
+document.addEventListener("pointerdown", () => {
+  try { audioCtx ??= new AudioContext(); audioCtx.resume(); } catch { /* optional */ }
+  if (!speechUnlocked && window.speechSynthesis) { speechUnlocked = true; try { speechSynthesis.speak(new SpeechSynthesisUtterance("")); } catch { /* optional */ } }
+});
 function beep(freq, dur) {
   try {
     audioCtx ??= new AudioContext();
@@ -1127,7 +1295,10 @@ function beep(freq, dur) {
 $("btnCamera").onclick = () => startCamera($("cameraSelect").value || undefined);
 $("cameraSelect").onchange = e => startCamera(e.target.value);
 $("model").onchange = e => loadModels(e.target.value);
-$("handed").onchange = () => { if (mode === "playback") analyzeSwing(); };   // handedness decides lead and trail, so re-run the analysis
+$("handed").onchange = () => { if (mode === "playback") analyzeSwing(); else coachReset(); };   // handedness decides lead and trail, so re-run the analysis
+$("btnCoach").onclick = () => { coachOn = !coachOn; saveCoachSettings(); coachReset(); };
+$("shTarget").onchange = $("hpTarget").onchange = () => { applyTurnTargets(); saveCoachSettings(); coachUI(true); };
+$("speakResult").onchange = saveCoachSettings;
 $("mirror").onchange = () => { if (mode === "playback") processPlaybackFrame(); };
 $("showPath").onchange = () => { if (mode === "playback") processPlaybackFrame(); };
 $("btnRecord").onclick = recordClip;
@@ -1158,9 +1329,19 @@ document.addEventListener("keydown", e => {
 
 ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, canvas.height);
 showMetrics(null, true);
+try {
+  const s = JSON.parse(localStorage.getItem("golfSwingCoach") || "{}");
+  if (s.sh) $("shTarget").value = s.sh;
+  if (s.hp) $("hpTarget").value = s.hp;
+  if (s.speak === false) $("speakResult").checked = false;
+  coachOn = !!s.on;
+} catch { /* settings are optional */ }
+applyTurnTargets();
+applyCoachUI();
+new ResizeObserver(() => $("coachBox").style.setProperty("--fh", frameEl.clientHeight + "px")).observe(frameEl);
 loadModels($("model").value).catch(e => { console.error(e); setStatus(`Could not load the pose model: ${e.message}`); });
 
-window.__golf = { get mode() { return mode; }, get metrics() { return lastMetrics; }, get baseline() { return baseline; }, get analysis() { return analysis; }, openClip, stepFrame, get ready() { return !!imageLM; },
+window.__golf = { get mode() { return mode; }, get coachLog() { return coach.logs; }, get coachState() { return coach.state; }, get metrics() { return lastMetrics; }, get baseline() { return baseline; }, get analysis() { return analysis; }, openClip, stepFrame, get ready() { return !!imageLM; },
   delayInfo: () => ({ buffered: ring.length, shownAgeMs: shownEntry ? performance.now() - shownEntry.t : null }) };
 </script>
 </body>

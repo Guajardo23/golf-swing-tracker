@@ -20,6 +20,17 @@ You can also tap **Open video…** to analyze a swing already in your Photos. If
 - The clip is analyzed automatically. Tap a phase (Address, Top, Impact, and so on) to jump to it, or step frame by frame.
 - For slowed-down clips, set **Slow-mo** to the slow-down amount so times and speeds are in real seconds. Set **Video fps** to the clip's frame rate (for example 60 or 240).
 
+## Coach sounds
+
+Tap **🔔 Coach** for audio feedback on your shoulder and pelvis turn while you practice. It works with the live camera, so set it up face-on.
+
+1. **Stand still at address.** After about a second, a short tick means the coach is armed. The turn it measures starts from this position.
+2. **Swing.** A bell rings the moment your shoulder turn reaches the shoulder target, and a higher bell rings when your pelvis turn reaches the pelvis target.
+3. **At the top**, a buzz means at least one target was missed.
+4. **After the swing**, the app speaks your peak turns ("Shoulders 84. Pelvis 45."). Turn that off with **Speak result** in Settings.
+
+The coach box at the bottom left of the video shows progress toward each target, your last swing, and a dot for each of your last 10 swings (green for both targets hit). Set the targets under **⚙ Settings** (90° shoulder and 45° pelvis by default). The same targets color the swing summary. The app tends to read turn lower than a 3D system, so if it never dings on swings your coach's numbers say are good, lower the targets until the bell matches. The coach doesn't work on a down-the-line view, which it tells you on screen. Settings are remembered on that device. iPhone Safari can't vibrate, so feedback is sound only, and Bluetooth earbuds add a short delay.
+
 ## Delayed view
 
 Tick **Delayed view** to show the camera a few seconds late (5 seconds by default, adjustable to 3, 8, or 10). Swing, then watch yourself on screen. A small live view with the skeleton stays in the top-right corner, and the skeleton, angles, and hand path are drawn on the delayed picture. The first few seconds show a "starts in" message while the buffer fills. Use **Record swing** when you want the full analysis.
