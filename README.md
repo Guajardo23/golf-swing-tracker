@@ -14,7 +14,8 @@ You can also tap **Open video…** to analyze a swing already in your Photos. If
 
 ## Recording a swing
 
-- Set the camera **face-on** (facing your chest) at about waist height, 8–10 feet away, with your whole body and club in frame.
+- **Framing matters more than anything else.** Set the camera **face-on** (facing your chest) at about waist height, far enough back that your whole swing fits in the picture: your feet at the bottom edge, and your hands at the top of the backswing still below the top edge. Your body should fill about 60% of the frame height at address. If your hands or head leave the frame, the pose tracking breaks down and the hip and shoulder points collapse, which gives turn readings that are far too high or low. The coach won't arm until there is room, and a recorded clip where your hands left the frame shows a warning and no colors.
+- Leave the **Model** setting on **Full** (or Heavy). Lite is fast but gave turn readings far too high on the test swings.
 - Tap **Record swing** and get into your address position before the countdown ends (7 seconds by default). Beeps mark the start and end. Change the **Countdown** and **Length** under **⚙ Settings**.
 - **Hands-free start:** turn on **Start on clap or "go"** in Settings. Tap **Record swing**, walk to the ball, then clap or say "go" loudly. Recording starts about a second and a half later, after a beep. The trigger level adapts to background noise, and the status line shows the sound level it hears. Tap the button again (or press Esc) to cancel. This needs microphone access, and it listens for a loud sound rather than the word itself.
 - The clip is analyzed automatically. Tap a phase (Address, Top, Impact, and so on) to jump to it, or step frame by frame.

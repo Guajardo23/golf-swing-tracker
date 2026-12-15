@@ -113,7 +113,7 @@
   <button id="btnSettings">⚙ Settings</button>
 </div>
 <div class="toolbar" id="settingsRow" hidden>
-  <label>Model <select id="model"><option value="lite">Lite (fastest)</option><option value="full" selected>Full</option><option value="heavy">Heavy (most accurate)</option></select></label>
+  <label>Model <select id="model"><option value="lite">Lite (fast, unreliable for turn)</option><option value="full" selected>Full</option><option value="heavy">Heavy (most accurate)</option></select></label>
   <label><input type="checkbox" id="mirror" checked> Mirror</label>
   <label><input type="checkbox" id="showPath" checked> Hand path</label>
   <span class="sep"></span>
@@ -135,7 +135,7 @@
         <div class="legend"><span style="background:var(--lead)"></span>lead<span style="background:var(--trail)"></span>trail</div>
       </div>
       <div id="pipBox" hidden><canvas id="pip"></canvas><span>LIVE</span></div>
-      <div id="overlayMsg">Start the camera or open a video.<br><br>Set the camera face-on at about waist height, 8–10 feet away, with your whole body and club in frame.</div>
+      <div id="overlayMsg">Start the camera or open a video.<br><br>Set the camera face-on at about waist height, with room for your whole swing: your feet at the bottom edge and your hands at the top of the backswing still inside the picture. Your body should fill about 60% of the frame height at address.</div>
       <div id="big"></div>
       <div id="recBadge" hidden>● REC</div>
       <div id="delayBadge" hidden></div>
@@ -887,6 +887,7 @@ function targetFor(group, key) {
   const profile = analysis?.shoulderWidth < 0.55;   // down-the-line view
   if (profile && FACE_ON_ONLY.has(key)) return null;
   if (!profile && PROFILE_ONLY.has(key)) return null;
+  if (analysis?.framing?.handsOut && FACE_ON_ONLY.has(key)) return null;   // hands left the frame, so turn and sway numbers can't be judged
   return TARGETS[group]?.[key] || null;
 }
 const targetText = (t, fmt) => t[3] || `${fmt(t[0])} to ${fmt(t[1])}`;
@@ -1077,7 +1078,12 @@ function buildAnalysis(frames, dt, w, h) {
     peakOf("Arms", armAngle, true),
   ].filter(Boolean).sort((a, b) => a.i - b.i);
 
+  // Hands leaving the top of the picture during the backswing means the pose model lost the arms, and turn and sway near the top can't be trusted.
+  let handsOut = 0;
+  for (let i = takeaway; i <= transition; i++) { const L = frames[i].lm; if (L && Math.min(L[15].y, L[16].y) < 0.015) handsOut++; }
+
   return {
+    framing: { handsOut: handsOut >= 2 },
     ok: true, dt, frames, M, baseline: base, turnSign: base.turnSign,
     shoulderWidth: Math.abs(base.shW) / base.torsoPx,
     phases: { address, takeaway, ...(bch != null ? { bch } : {}), top, transition, impact, finish },
@@ -1124,7 +1130,8 @@ function renderSummary() {
     `Peak rotation speeds: ${peaks}. Ideal sequence is Pelvis → Chest → Arms` +
     (a.dt / slow > 1 / 59 ? "; at 30 fps the sequence and downswing time are coarse, so 60 fps or slow-motion video works better." : ".") +
     (slow === 1 && a.downswing > 0.6 ? " The downswing looks slow for real time. If this is slow-motion video, set Slow-mo so times are correct." : "") +
-    (profile ? " This is a down-the-line view, so pelvis thrust is measured and turn and sway are hidden. Record a face-on clip for turn and sway." : " This is a face-on view, so pelvis thrust is not shown. Record a down-the-line clip for thrust.");
+    (profile ? " This is a down-the-line view, so pelvis thrust is measured and turn and sway are hidden. Record a face-on clip for turn and sway." : " This is a face-on view, so pelvis thrust is not shown. Record a down-the-line clip for thrust.") +
+    (a.framing?.handsOut ? " ⚠ Your hands left the top of the frame during the backswing. With your arms cut off, the pose tracking breaks down near the top, so the turn and sway numbers there can't be trusted and aren't colored. Move the camera back until your hands stay in frame at the top of your swing." : "");
   $("summary").hidden = false;
 }
 
@@ -1219,6 +1226,12 @@ function coachStep(res, w, h, now) {
     if (still) {
       const b = makeBaseline(m);
       if (b.profile) { c.note = "Turn to face the camera. The coach needs a face-on view"; c.buf = []; coachUI(); return; }
+      // Room check: at the top your hands reach about 1.5 torso lengths above your hips. If that is outside the picture (or your feet are cut off), the pose model
+      // loses your arms and the hip and shoulder points collapse, so the turn numbers mean nothing.
+      const hipYn = m.midHip.y / h, Tn = T / h;
+      if (hipYn - 1.5 * Tn < 0.02) { c.note = "Step back: your hands will leave the frame at the top of your swing"; c.buf = []; coachLog("blocked:no-room-above"); coachUI(); return; }
+      if (Math.max(lm[27].y, lm[28].y) > 0.98) { c.note = "Step back: your feet are cut off at the bottom of the frame"; c.buf = []; coachLog("blocked:feet-cut"); coachUI(); return; }
+      c.note = "";
       // How square you are to the camera, from the whole still period rather than one frame.
       const mid = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
       b.hipSq = mid(c.buf.map(e => squareOffset(e.hr))); b.shSq = mid(c.buf.map(e => squareOffset(e.sr)));
