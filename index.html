@@ -229,6 +229,10 @@ function lineTilt(lead, trail) {
 
 // ---------- Metrics ----------
 const SQUARE_LIMIT = { sh: 12, hp: 10 };   // degrees off square beyond which the width-narrowing turn measure is replaced
+// Backswing turn beyond these is not physically possible, so a frame that reads higher is a tracking glitch (for example a flipped hip landmark).
+const MAX_PLAUSIBLE = { sh: 125, hp: 85 };
+// Fastest believable change in backswing turn (degrees per second, plus a little slack for jitter). A frame that jumps further than this from the last good one is a glitch.
+const MAX_TURN_RATE = { sh: 350, hp: 220, slack: 10 };
 // A left-to-right body line is square to the camera at 0 or 180 degrees; return how far off that it is.
 const squareOffset = r => r == null ? 0 : Math.abs(r) <= 90 ? r : wrap(r - 180);
 function computeMetrics(lm, wl, w, h) {
@@ -247,7 +251,7 @@ function computeMetrics(lm, wl, w, h) {
   const faceOn = Math.abs(lh.x - th.x) > 0.2 * torsoPx;
 
   const m = { nose, lw, midSh, midHip, torsoPx, leadDir, headSize: dist(lEar, rEar), shW: ls.x - ts.x, hipW: lh.x - th.x,
-    footDir: Math.sign(lm[31].x + lm[32].x - lm[29].x - lm[30].x) || 1 };
+    footDir: Math.sign(lm[31].x + lm[32].x - lm[29].x - lm[30].x) || 1, torsoVisible: ok(ls, ts, lh, th) };
   m.leadElbow = ang(ls, le, lw);
   m.trailElbow = ang(ts, te, tw);
   m.leadKnee = ang(lh, lk, la);
@@ -1047,7 +1051,9 @@ function buildAnalysis(frames, dt, w, h) {
   M.forEach(m => { if (m?.shoulderTurn != null && m.hipTurn != null) m.xFactor = Math.abs(m.shoulderTurn - m.hipTurn); });
 
   const series = (key, i0, i1) => M.slice(i0, i1 + 1).map(m => m?.[key]).filter(v => v != null);
-  const backChest = series("shoulderTurn", takeaway, transition), backPelvis = series("hipTurn", takeaway, transition);
+  // Max backswing turn ignores impossible values, which are tracking glitches rather than turn.
+  const backChest = series("shoulderTurn", takeaway, transition).filter(v => Math.abs(v) <= MAX_PLAUSIBLE.sh);
+  const backPelvis = series("hipTurn", takeaway, transition).filter(v => Math.abs(v) <= MAX_PLAUSIBLE.hp);
 
   // Kinematic sequence: when pelvis, chest, and lead arm each reach peak rotation speed in the downswing.
   const { lead } = sides();
@@ -1218,7 +1224,7 @@ function coachStep(res, w, h, now) {
       b.hipSq = mid(c.buf.map(e => squareOffset(e.hr))); b.shSq = mid(c.buf.map(e => squareOffset(e.sr)));
       c.cam = { hip: b.hipSq, sh: b.shSq, off: Math.abs(b.hipSq) > SQUARE_LIMIT.hp || Math.abs(b.shSq) > SQUARE_LIMIT.sh };
       baseline = b;
-      Object.assign(c, { state: "ready", addr: { hx, hy, T }, buf: [] });
+      Object.assign(c, { state: "ready", addr: { hx, hy, T, mx: m.midHip.x, my: m.midHip.y }, buf: [] });
       tone(520, 0.12, "sine", 0.2);
       coachLog(`armed:hipOff=${Math.round(b.hipSq)},shOff=${Math.round(b.shSq)}`);
       coachUI(true);
@@ -1226,9 +1232,18 @@ function coachStep(res, w, h, now) {
     return;
   }
 
+  // Stops the coach counting a stray movement as a swing: it re-arms if you shuffle, step, or lose tracking before the takeaway,
+  // and it throws out swings that weren't a full backswing or weren't tracked cleanly.
+  const ignore = (why, note) => { coachLog("ignored:" + why); coachReset(); c.note = note; coachUI(true); };
+
   if (c.state === "ready") {
+    // The baseline is only valid where you armed. If you moved or stepped, the turn measure would drift, so start over.
+    if (!m.torsoVisible || Math.abs(T / c.addr.T - 1) > 0.10 || Math.hypot(m.midHip.x - c.addr.mx, m.midHip.y - c.addr.my) > 0.6 * c.addr.T) {
+      ignore("moved", "You moved. Stand still at address to re-arm");
+      return;
+    }
     if (Math.hypot(hx - c.addr.hx, hy - c.addr.hy) > 0.10 * c.addr.T) {
-      Object.assign(c, { state: "back", start: now, minHy: hy, shPeak: 0, hpPeak: 0, hitSh: false, hitHp: false, shRun: 0, hpRun: 0, shVals: [], hpVals: [] });
+      Object.assign(c, { state: "back", start: now, minHy: hy, shPeak: 0, hpPeak: 0, hitSh: false, hitHp: false, shRun: 0, hpRun: 0, shVals: [], hpVals: [], frames: 0, glitch: 0, lastS: 0, lastP: 0, lastGoodT: now });
       coachLog("takeaway");
       coachUI(true);
     }
@@ -1237,24 +1252,35 @@ function coachStep(res, w, h, now) {
 
   if (c.state === "back") {
     // Turn is measured from address by how much the shoulder and hip lines narrow. Two frames in a row at the target count, so one bad frame can't ding.
+    // Frames where the torso isn't tracked, or the angle is impossible, are skipped.
+    c.frames++;
     const s = m.shoulderTurn, p = m.hipTurn;
-    if (s != null) { c.shVals.push(s); c.shPeak = Math.max(c.shPeak, median3(c.shVals)); }
-    if (p != null) { c.hpVals.push(p); c.hpPeak = Math.max(c.hpPeak, median3(c.hpVals)); }
-    c.shRun = c.shPeak >= shT ? c.shRun + 1 : 0;
-    c.hpRun = c.hpPeak >= hpT ? c.hpRun + 1 : 0;
-    if (!c.hitSh && c.shRun >= 2) { c.hitSh = true; ding(880); coachLog("ding:shoulder"); }
-    if (!c.hitHp && c.hpRun >= 2) { c.hitHp = true; ding(1175); coachLog("ding:pelvis"); }
+    const sinceGood = (now - c.lastGoodT) / 1000;
+    const plausible = m.torsoVisible && s != null && p != null && s <= MAX_PLAUSIBLE.sh && p <= MAX_PLAUSIBLE.hp
+      && Math.abs(s - c.lastS) <= MAX_TURN_RATE.slack + MAX_TURN_RATE.sh * sinceGood && Math.abs(p - c.lastP) <= MAX_TURN_RATE.slack + MAX_TURN_RATE.hp * sinceGood;
+    if (plausible) {
+      c.lastS = s; c.lastP = p; c.lastGoodT = now;
+      c.shVals.push(s); c.shPeak = Math.max(c.shPeak, median3(c.shVals));
+      c.hpVals.push(p); c.hpPeak = Math.max(c.hpPeak, median3(c.hpVals));
+      c.shRun = c.shPeak >= shT ? c.shRun + 1 : 0;
+      c.hpRun = c.hpPeak >= hpT ? c.hpRun + 1 : 0;
+      if (!c.hitSh && c.shRun >= 2) { c.hitSh = true; ding(880); coachLog("ding:shoulder"); }
+      if (!c.hitHp && c.hpRun >= 2) { c.hitHp = true; ding(1175); coachLog("ding:pelvis"); }
+    } else c.glitch++;
     c.minHy = Math.min(c.minHy, hy);
     if (hy - c.minHy > 0.15 * c.addr.T && now - c.start > 250) {
-      // Hands have started back down: that's the top.
+      // Hands have started back down: that's the top, if the hands went up like a real backswing and the body was tracked.
+      const rise = (c.addr.hy - c.minHy) / c.addr.T;
+      if (rise < 0.8) { ignore("small", "Not counted: your hands didn't rise like a backswing"); return; }
+      if (c.glitch > 0.3 * c.frames || c.frames < 5) { ignore("untracked", "Not counted: tracking was unreliable. Keep your whole body in frame with good light"); return; }
       const hit = c.hitSh && c.hitHp;
       c.last = { sh: c.shPeak, hp: c.hpPeak, hitSh: c.hitSh, hitHp: c.hitHp, hit };
       c.hist.push(c.last); if (c.hist.length > 10) c.hist.shift();
       if (!hit) { buzz(); coachLog("buzz"); }
-      coachLog(`result:sh=${Math.round(c.shPeak)},hp=${Math.round(c.hpPeak)},hit=${hit}`);
+      coachLog(`result:sh=${Math.round(c.shPeak)},hp=${Math.round(c.hpPeak)},hit=${hit},glitchFrames=${c.glitch}/${c.frames}`);
       Object.assign(c, { state: "down", topT: now, buf: [] });
       coachUI(true);
-    } else if (now - c.start > 4500) coachReset();
+    } else if (now - c.start > 4500) ignore("timeout", "Not counted: no swing found");
     else coachUI();
     return;
   }
@@ -1358,7 +1384,7 @@ applyCoachUI();
 new ResizeObserver(() => $("coachBox").style.setProperty("--fh", frameEl.clientHeight + "px")).observe(frameEl);
 loadModels($("model").value).catch(e => { console.error(e); setStatus(`Could not load the pose model: ${e.message}`); });
 
-window.__golf = { squareLimit: SQUARE_LIMIT, get mode() { return mode; }, get coachLog() { return coach.logs; }, get coachState() { return coach.state; }, get metrics() { return lastMetrics; }, get baseline() { return baseline; }, get analysis() { return analysis; }, openClip, stepFrame, get ready() { return !!imageLM; },
+window.__golf = { squareLimit: SQUARE_LIMIT, coachStep, coachReset, get coachNote() { return coach.note; }, get mode() { return mode; }, get coachLog() { return coach.logs; }, get coachState() { return coach.state; }, get metrics() { return lastMetrics; }, get baseline() { return baseline; }, get analysis() { return analysis; }, openClip, stepFrame, get ready() { return !!imageLM; },
   delayInfo: () => ({ buffered: ring.length, shownAgeMs: shownEntry ? performance.now() - shownEntry.t : null }) };
 </script>
 </body>
