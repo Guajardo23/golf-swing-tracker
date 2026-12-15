@@ -42,6 +42,8 @@
   #coachBox .cstate { color:var(--dim); }
   #coachBox .crow { font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
   #coachBox small { font-weight:400; color:var(--dim); font-size:.75em; }
+  #coachBox .ccam small { display:block; line-height:1.2; }
+  #coachBox .ccam.miss small { color:#ffc145; }
   #coachBox .hit { color:#3ddc84; } #coachBox .miss { color:#ff6b6b; } #coachBox .pend { color:#e8ecf1; }
   #coachBox .dots { letter-spacing:.12em; margin-top:.1em; }
   input[type=number] { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 8px; font:inherit; width:4.5em; }
@@ -226,6 +228,9 @@ function lineTilt(lead, trail) {
 }
 
 // ---------- Metrics ----------
+const SQUARE_LIMIT = { sh: 12, hp: 10 };   // degrees off square beyond which the width-narrowing turn measure is replaced
+// A left-to-right body line is square to the camera at 0 or 180 degrees; return how far off that it is.
+const squareOffset = r => r == null ? 0 : Math.abs(r) <= 90 ? r : wrap(r - 180);
 function computeMetrics(lm, wl, w, h) {
   const { lead, trail } = sides();
   const P = i => ({ x: lm[i].x * w, y: lm[i].y * h, v: lm[i].visibility ?? 1 });
@@ -265,13 +270,14 @@ function computeMetrics(lm, wl, w, h) {
     m.hipTurnRaw = turn(lead.hip, trail.hip);
     m.worldTorso = dist3(mid3(W(lead.sh), W(trail.sh)), mid3(W(lead.hip), W(trail.hip)));
     // Signed turn: + when the trail side is farther from the camera (the backswing direction, before calibration).
+    // Narrowing of the shoulder and hip lines is the most precise measure, but it assumes you are square to the camera at address.
+    // When the camera is off square (checked with the 3D lines), that measure reads too high, so those lines use the 3D change in angle instead.
     let sh, hp;
     if (baseline && Math.abs(baseline.shW) > 0.55 * baseline.torsoPx && Math.abs(baseline.hipW) > 0.15 * baseline.torsoPx) {
-      // Face-on: turn from how much narrower the shoulder and hip lines look than at address. Depth only gives the direction.
       const narrow = (now, atAddress) => deg(Math.acos(Math.max(-1, Math.min(1, now / atAddress))));
       const zSide = (a, b) => Math.sign(W(b).z - W(a).z) || 1;
-      sh = narrow(m.shW, baseline.shW) * zSide(lead.sh, trail.sh);
-      hp = narrow(m.hipW, baseline.hipW) * zSide(lead.hip, trail.hip);
+      sh = Math.abs(baseline.shSq) <= SQUARE_LIMIT.sh ? narrow(m.shW, baseline.shW) * zSide(lead.sh, trail.sh) : wrap(m.shoulderTurnRaw - baseline.shoulderTurnRaw);
+      hp = Math.abs(baseline.hipSq) <= SQUARE_LIMIT.hp ? narrow(m.hipW, baseline.hipW) * zSide(lead.hip, trail.hip) : wrap(m.hipTurnRaw - baseline.hipTurnRaw);
     } else if (baseline) {
       sh = wrap(m.shoulderTurnRaw - baseline.shoulderTurnRaw);
       hp = wrap(m.hipTurnRaw - baseline.hipTurnRaw);
@@ -311,6 +317,7 @@ function makeBaseline(m) {
     headR: Math.max(m.headSize * 1.4, m.torsoPx * 0.2),
     shoulderTurnRaw: m.shoulderTurnRaw, hipTurnRaw: m.hipTurnRaw,
     shW: m.shW, hipW: m.hipW, torsoPx: m.torsoPx,
+    shSq: squareOffset(m.shoulderTurnRaw), hipSq: squareOffset(m.hipTurnRaw),   // degrees off square to the camera at address
     profile: Math.abs(m.shW) < 0.55 * m.torsoPx,   // down-the-line view
     footDir: m.footDir,                            // which way the toes point, i.e. toward the ball when viewed down the line
     turnSign: analysis?.turnSign,
@@ -1022,6 +1029,11 @@ function buildAnalysis(frames, dt, w, h) {
   const mAddr = metricsAt(address, null);
   if (!mAddr?.worldTorso) return fail("Couldn't see the body clearly at address.");
   const base = makeBaseline(mAddr);
+  // Camera squareness from the still frames before the swing rather than one frame, so a noisy frame can't switch the turn method.
+  const still = [];
+  for (let i = Math.max(0, address - 14); i <= address; i++) { const mm = metricsAt(i, null); if (mm?.hipTurnRaw != null) still.push(mm); }
+  const midOf = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+  if (still.length) { base.hipSq = midOf(still.map(mm => squareOffset(mm.hipTurnRaw))); base.shSq = midOf(still.map(mm => squareOffset(mm.shoulderTurnRaw))); }
   const mTop = metricsAt(top, base);
   base.turnSign = mTop && mTop.shoulderTurnSigned > 0 ? -1 : 1;
   const M = frames.map((_, i) => metricsAt(i, base));
@@ -1178,7 +1190,8 @@ function coachUI(force = false) {
   if (c.state !== "back" && c.last) rows = line("Shoulders", c.last.sh, c.last.hitSh, shT) + line("Pelvis", c.last.hp, c.last.hitHp, hpT);
   const dots = c.hist.map(h => `<span class="${h.hit ? "hit" : "miss"}">●</span>`).join("");
   const score = c.hist.length ? `${c.hist.filter(h => h.hit).length} of ${c.hist.length}` : "";
-  $("coachBox").innerHTML = `<div class="cstate">${state}</div>${rows}${dots ? `<div class="dots">${dots} <small>${score}</small></div>` : ""}`;
+  const camLine = c.cam ? `<div class="ccam ${c.cam.off ? "miss" : ""}"><small>Camera offset: hips ${Math.round(Math.abs(c.cam.hip))}°, shoulders ${Math.round(Math.abs(c.cam.sh))}°${c.cam.off ? ". Not square, so turn uses the 3D estimate. Aim the camera at your chest for best accuracy" : ""}</small></div>` : "";
+  $("coachBox").innerHTML = `<div class="cstate">${state}</div>${rows}${camLine}${dots ? `<div class="dots">${dots} <small>${score}</small></div>` : ""}`;
 }
 
 function coachStep(res, w, h, now) {
@@ -1194,16 +1207,20 @@ function coachStep(res, w, h, now) {
 
   if (c.state === "waiting") {
     const visible = [11, 12, 23, 24, 27, 28].every(i => (lm[i].visibility ?? 1) >= 0.5);
-    c.buf.push({ t: now, hx, hy, ok: visible });
+    c.buf.push({ t: now, hx, hy, ok: visible, hr: m.hipTurnRaw, sr: m.shoulderTurnRaw });
     while (c.buf.length && now - c.buf[0].t > 900) c.buf.shift();
     const still = c.buf.length > 5 && now - c.buf[0].t >= 800 && c.buf.every(e => e.ok) && range(c.buf, "hx") <= 0.06 * T && range(c.buf, "hy") <= 0.06 * T && hy >= 0.05 * T;
     if (still) {
       const b = makeBaseline(m);
       if (b.profile) { c.note = "Turn to face the camera. The coach needs a face-on view"; c.buf = []; coachUI(); return; }
+      // How square you are to the camera, from the whole still period rather than one frame.
+      const mid = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+      b.hipSq = mid(c.buf.map(e => squareOffset(e.hr))); b.shSq = mid(c.buf.map(e => squareOffset(e.sr)));
+      c.cam = { hip: b.hipSq, sh: b.shSq, off: Math.abs(b.hipSq) > SQUARE_LIMIT.hp || Math.abs(b.shSq) > SQUARE_LIMIT.sh };
       baseline = b;
       Object.assign(c, { state: "ready", addr: { hx, hy, T }, buf: [] });
       tone(520, 0.12, "sine", 0.2);
-      coachLog("armed");
+      coachLog(`armed:hipOff=${Math.round(b.hipSq)},shOff=${Math.round(b.shSq)}`);
       coachUI(true);
     } else coachUI();
     return;
@@ -1341,7 +1358,7 @@ applyCoachUI();
 new ResizeObserver(() => $("coachBox").style.setProperty("--fh", frameEl.clientHeight + "px")).observe(frameEl);
 loadModels($("model").value).catch(e => { console.error(e); setStatus(`Could not load the pose model: ${e.message}`); });
 
-window.__golf = { get mode() { return mode; }, get coachLog() { return coach.logs; }, get coachState() { return coach.state; }, get metrics() { return lastMetrics; }, get baseline() { return baseline; }, get analysis() { return analysis; }, openClip, stepFrame, get ready() { return !!imageLM; },
+window.__golf = { squareLimit: SQUARE_LIMIT, get mode() { return mode; }, get coachLog() { return coach.logs; }, get coachState() { return coach.state; }, get metrics() { return lastMetrics; }, get baseline() { return baseline; }, get analysis() { return analysis; }, openClip, stepFrame, get ready() { return !!imageLM; },
   delayInfo: () => ({ buffered: ring.length, shownAgeMs: shownEntry ? performance.now() - shownEntry.t : null }) };
 </script>
 </body>
