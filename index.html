@@ -124,6 +124,8 @@
   <label title="Coach dings when your shoulder turn reaches this many degrees. Lower it if the app reads lower than your coach's system.">Shoulder target <input type="number" id="shTarget" value="90" min="30" max="150" step="1" inputmode="numeric">°</label>
   <label title="Coach dings when your pelvis turn reaches this many degrees.">Pelvis target <input type="number" id="hpTarget" value="45" min="10" max="100" step="1" inputmode="numeric">°</label>
   <label><input type="checkbox" id="speakResult" checked> Speak result</label>
+  <span class="sep"></span>
+  <label title="Used to turn pixels into inches for sway, lift, and mid-hand numbers. The scale comes from your leg length, so it is correct even though you bend forward at address.">Your height <input type="number" id="heightIn" value="69" min="48" max="90" step="0.5" inputmode="decimal"> in</label>
 </div>
 
 <main>
@@ -250,7 +252,8 @@ function computeMetrics(lm, wl, w, h) {
   const leadDir = Math.sign(lh.x - th.x) || 1;     // +1 if target is toward +x in the raw image
   const faceOn = Math.abs(lh.x - th.x) > 0.2 * torsoPx;
 
-  const m = { nose, lw, midSh, midHip, torsoPx, leadDir, headSize: dist(lEar, rEar), shW: ls.x - ts.x, hipW: lh.x - th.x,
+  const m = { nose, lw, tw, midSh, midHip, torsoPx, leadDir, headSize: dist(lEar, rEar), shW: ls.x - ts.x, hipW: lh.x - th.x,
+    legPx: ok(lh, th, la, ta) ? dist(midHip, mid(la, ta)) : 0,
     footDir: Math.sign(lm[31].x + lm[32].x - lm[29].x - lm[30].x) || 1, torsoVisible: ok(ls, ts, lh, th) };
   m.leadElbow = ang(ls, le, lw);
   m.trailElbow = ang(ts, te, tw);
@@ -301,6 +304,11 @@ function computeMetrics(lm, wl, w, h) {
     if (ok(nose)) m.headVert = -(nose.y - baseline.nose.y) * k;
     if (ok(ls, ts)) m.chestLift = -(midSh.y - baseline.midSh.y) * k;
     if (ok(lh, th)) m.hipLift = -(midHip.y - baseline.midHip.y) * k;
+    // Mid-hand: the point halfway between the two wrists.
+    if (ok(lw, tw) && baseline.hands) {
+      m.handLift = -((lw.y + tw.y) / 2 - baseline.hands.y) * k;
+      if (!baseline.profile) m.handSway = ((lw.x + tw.x) / 2 - baseline.hands.x) * k * d;
+    }
     if (baseline.profile) {
       // Down-the-line: sideways movement in the picture is movement toward or away from the ball (thrust). Lateral sway is not visible.
       if (ok(lh, th)) m.hipThrust = (midHip.x - baseline.midHip.x) * k * baseline.footDir;
@@ -313,10 +321,21 @@ function computeMetrics(lm, wl, w, h) {
   return m;
 }
 
+// Inches per pixel. With a height entered, the scale comes from leg length (hip joint to ankle joint is about half of standing height),
+// which stays the same when you bend forward at address. A torso-based scale shrinks with the bend. Without a height, it falls back to
+// the pose model's own body size, which read about 9% low on a 5'9" test.
+const LEG_FRACTION = 0.50;
+const heightIn = () => { const v = +$("heightIn").value; return v >= 48 && v <= 90 ? v : 0; };
+function scaleFromLegs(legPxList) {
+  const h = heightIn(), px = legPxList.filter(v => v > 0).sort((a, b) => a - b);
+  return h && px.length ? LEG_FRACTION * h / px[Math.floor(px.length / 2)] : null;
+}
+
 function makeBaseline(m) {
   return {
     nose: { ...m.nose }, midHip: { ...m.midHip }, midSh: { ...m.midSh },
-    inPerPx: (m.worldTorso * 39.37) / m.torsoPx,
+    hands: m.lw.v >= VIS && m.tw.v >= VIS ? { x: (m.lw.x + m.tw.x) / 2, y: (m.lw.y + m.tw.y) / 2 } : null,
+    inPerPx: scaleFromLegs([m.legPx]) ?? (m.worldTorso * 39.37) / m.torsoPx,
     leadDir: m.leadDir,
     headR: Math.max(m.headSize * 1.4, m.torsoPx * 0.2),
     shoulderTurnRaw: m.shoulderTurnRaw, hipTurnRaw: m.hipTurnRaw,
@@ -451,16 +470,18 @@ const ROWS = [
   ["Sway", "bl"],
   ["chestSway", "Chest sway", "+ = toward target"],
   ["hipSway", "Pelvis sway", "+ = toward target"],
+  ["handSway", "Mid-hand sway", "+ = toward target. Distance the hands have moved sideways since address"],
   ["hipThrust", "Pelvis thrust", "+ = toward the ball. Measured on a down-the-line clip"],
   ["headSway", "Head sway", "+ = toward target"],
   ["Lift", "bl"],
   ["chestLift", "Chest lift", "+ = up"],
   ["hipLift", "Pelvis lift", "+ = up"],
+  ["handLift", "Mid-hand lift", "+ = up. Height gained by the hands since address"],
   ["headVert", "Head lift", "+ = up"],
 ];
 // Sway and lift are measured from address, which the swing analysis finds. Those rows stay hidden until then.
 // The Large and Extra large sizes show only the key rows, which are the ones worth reading from across the room.
-const KEY_ROWS = new Set(["leadElbow", "leadKnee", "spine", "shoulderTurn", "hipTurn", "xFactor", "chestSway", "hipSway", "hipThrust", "headSway", "hipLift"]);
+const KEY_ROWS = new Set(["leadElbow", "leadKnee", "spine", "shoulderTurn", "hipTurn", "xFactor", "chestSway", "hipSway", "handSway", "hipThrust", "headSway", "hipLift", "handLift"]);
 const XL_ROWS = new Set(["shoulderTurn", "hipTurn", "hipSway", "hipThrust", "xFactor"]);
 let rowClass = "";
 $("metrics").innerHTML = ROWS.map(r => {
@@ -494,14 +515,14 @@ function showMetrics(m, force = false) {
   set("spine", m.spine == null ? "—" : `${Math.round(m.spine)}° ${m.spineDir}`);
   set("shoulderTilt", fmtTilt(m.shoulderTilt)); set("hipTilt", fmtTilt(m.hipTilt));
   set("shoulderTurn", fmtTurn(m.shoulderTurn)); set("hipTurn", fmtTurn(m.hipTurn)); set("xFactor", fmtDeg(m.xFactor));
-  set("chestSway", fmtIn(m.chestSway)); set("hipSway", fmtIn(m.hipSway)); set("headSway", fmtIn(m.headSway)); set("hipThrust", fmtIn(m.hipThrust));
+  set("chestSway", fmtIn(m.chestSway)); set("hipSway", fmtIn(m.hipSway)); set("headSway", fmtIn(m.headSway)); set("hipThrust", fmtIn(m.hipThrust)); set("handSway", fmtIn(m.handSway));
   // A face-on clip measures sway and a down-the-line clip measures thrust, so show only the one that applies.
   document.querySelectorAll("#metrics tr[data-k]").forEach(tr => {
     const k = tr.dataset.k;
-    const hide = baseline && (baseline.profile ? ["chestSway", "hipSway", "headSway"].includes(k) : k === "hipThrust");
+    const hide = baseline && (baseline.profile ? ["chestSway", "hipSway", "headSway", "handSway"].includes(k) : k === "hipThrust");
     tr.style.display = hide ? "none" : "";
   });
-  set("chestLift", fmtIn(m.chestLift)); set("hipLift", fmtIn(m.hipLift)); set("headVert", fmtIn(m.headVert));
+  set("chestLift", fmtIn(m.chestLift)); set("hipLift", fmtIn(m.hipLift)); set("headVert", fmtIn(m.headVert)); set("handLift", fmtIn(m.handLift));
 }
 
 // ---------- Model loading ----------
@@ -778,6 +799,7 @@ function openClip(blob, name) {
   clipUrl = URL.createObjectURL(blob);
   $("download").href = clipUrl; $("download").download = name;
   mode = "playback"; loopToken++;
+  handedNote = "";
   resetAnalysis();
   applyDelayUI();
   applyCoachUI();
@@ -859,35 +881,38 @@ const SUMMARY_ROWS = [
   ["xFactor", "X-factor", fmtDeg],
   ["chestSway", "Chest sway", fmtIn],
   ["hipSway", "Pelvis sway", fmtIn],
+  ["handSway", "Mid-hand sway", fmtIn],
   ["hipThrust", "Pelvis thrust", fmtIn],
   ["headSway", "Head sway", fmtIn],
   ["chestLift", "Chest lift", fmtIn],
   ["hipLift", "Pelvis lift", fmtIn],
+  ["handLift", "Mid-hand lift", fmtIn],
   ["headVert", "Head lift", fmtIn],
   ["leadElbow", "Lead arm", fmtDeg],
   ["leadKnee", "Lead knee", fmtDeg],
   ["spine", "Spine tilt", fmtDeg],
 ];
 
-// Target ranges [low, high, closeMargin, optional label]. BCH and Top turn, sway, and thrust targets are the training goals
-// (pelvic sway BCH -1.5 to -3 in, pelvic sway Top 0 in with a 0.5 in tolerance, pelvic turn Top 45+, shoulder turn Top 90+, pelvic thrust Top +1 to -0.5 in).
-// The rest come from published tour data (sources in README.md).
+// Target ranges [low, high, closeMargin, optional label]. BCH and Top turn, sway, thrust, and mid-hand targets are the training goals
+// (pelvic sway BCH -1.5 to -3 in, pelvic sway Top 0 in with a 0.5 in tolerance, pelvic turn Top 45+, shoulder turn Top 90+, pelvic thrust Top +1 to -0.5 in,
+// mid-hand sway BCH -23 to -28 in, mid-hand lift Top 44+ in). The rest come from published tour data (sources in README.md).
 const TARGETS = {
-  bch: { hipSway: [-3, -1.5, 0.75] },
+  bch: { hipSway: [-3, -1.5, 0.75], handSway: [-28, -23, 4] },
   top: { shoulderTurn: [-Infinity, -90, 15, "90°+"], hipTurn: [-Infinity, -45, 10, "45°+"], hipSway: [-0.5, 0.5, 0.75], hipThrust: [-0.5, 1, 0.75],
-    xFactor: [35, 55, 10], chestLift: [-2.5, 0, 1], hipLift: [-2, 0, 1] },
+    handLift: [44, Infinity, 8, "44 in+"], xFactor: [35, 55, 10], chestLift: [-2.5, 0, 1], hipLift: [-2, 0, 1] },
   transition: { xFactor: [40, 60, 10] },
   impact: { shoulderTurn: [20, 40, 10], hipTurn: [30, 45, 10], hipSway: [2.8, 6.2, 1.5], chestLift: [0, 1.5, 1], hipLift: [-0.5, 1, 1] },
   stats: { maxChest: [-Infinity, -90, 15, "90°+"], maxPelvis: [-Infinity, -45, 10, "45°+"], tempo: [2.7, 3.3, 0.5], downswing: [0.2, 0.35, 0.1] },
 };
-const FACE_ON_ONLY = new Set(["shoulderTurn", "hipTurn", "xFactor", "hipSway", "maxChest", "maxPelvis"]);
+const FACE_ON_ONLY = new Set(["shoulderTurn", "hipTurn", "xFactor", "hipSway", "handSway", "maxChest", "maxPelvis"]);
 const PROFILE_ONLY = new Set(["hipThrust"]);
+const NEEDS_HANDS_IN_FRAME = new Set(["handLift", "handSway"]);   // wrist points stick to the frame edge once the hands leave it
 const rating = (v, t) => v == null || !t ? "" : v >= t[0] && v <= t[1] ? "good" : v >= t[0] - t[2] && v <= t[1] + t[2] ? "near" : "off";
 function targetFor(group, key) {
   const profile = analysis?.shoulderWidth < 0.55;   // down-the-line view
   if (profile && FACE_ON_ONLY.has(key)) return null;
   if (!profile && PROFILE_ONLY.has(key)) return null;
-  if (analysis?.framing?.handsOut && FACE_ON_ONLY.has(key)) return null;   // hands left the frame, so turn and sway numbers can't be judged
+  if (analysis?.framing?.handsOut && (FACE_ON_ONLY.has(key) || NEEDS_HANDS_IN_FRAME.has(key))) return null;   // hands left the frame, so these numbers can't be judged
   return TARGETS[group]?.[key] || null;
 }
 const targetText = (t, fmt) => t[3] || `${fmt(t[0])} to ${fmt(t[1])}`;
@@ -917,7 +942,17 @@ function seekTo(t) {
 
 const copyPt = p => ({ x: p.x, y: p.y, z: p.z, visibility: p.visibility ?? 1 });
 
-async function analyzeSwing() {
+// A backswing always moves the hands away from the target. If they went toward it, the Golfer setting has lead and trail swapped
+// (a left-handed golfer, or a webcam feed that is already mirrored).
+const handsWentWrongWay = (toward, away) => toward > 8 && toward > 2 * Math.abs(away);
+let handedNote = "";
+function flipHandedness() {
+  $("handed").value = $("handed").value === "R" ? "L" : "R";
+  saveCoachSettings();
+  return $("handed").value === "L" ? "left" : "right";
+}
+
+async function analyzeSwing(opts = {}) {
   if (mode !== "playback" || analyzing || !isFinite(pbVideo.duration)) return;
   if (!imageLM) { setStatus("The pose model is still loading. Try Analyze swing again in a moment."); return; }
   resetAnalysis();
@@ -943,6 +978,12 @@ async function analyzeSwing() {
 
   const res = buildAnalysis(frames, dt, pbVideo.videoWidth, pbVideo.videoHeight);
   if (!res.ok) { baseline = null; setStatus(res.error); handPath = []; processPlaybackFrame(); return; }
+  if (res.handedMismatch && !opts.flipped) {
+    const side = flipHandedness();
+    handedNote = `Switched to ${side}-handed: your hands went back toward the target, so lead and trail were swapped.`;
+    return analyzeSwing({ flipped: true });
+  }
+  if (res.handedMismatch) handedNote = "Your hands moved toward the target on the backswing with either Golfer setting. Check that the camera faces you and the clip is one swing.";
   analysis = res;
   baseline = res.baseline;
   renderSummary();
@@ -1038,7 +1079,11 @@ function buildAnalysis(frames, dt, w, h) {
   const still = [];
   for (let i = Math.max(0, address - 14); i <= address; i++) { const mm = metricsAt(i, null); if (mm?.hipTurnRaw != null) still.push(mm); }
   const midOf = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
-  if (still.length) { base.hipSq = midOf(still.map(mm => squareOffset(mm.hipTurnRaw))); base.shSq = midOf(still.map(mm => squareOffset(mm.shoulderTurnRaw))); }
+  if (still.length) {
+    base.hipSq = midOf(still.map(mm => squareOffset(mm.hipTurnRaw))); base.shSq = midOf(still.map(mm => squareOffset(mm.shoulderTurnRaw)));
+    // Scale from the whole still period rather than one frame, so one noisy leg reading can't shift every inch value.
+    base.inPerPx = scaleFromLegs(still.map(mm => mm.legPx)) ?? base.inPerPx;
+  }
   const mTop = metricsAt(top, base);
   base.turnSign = mTop && mTop.shoulderTurnSigned > 0 ? -1 : 1;
   const M = frames.map((_, i) => metricsAt(i, base));
@@ -1084,6 +1129,7 @@ function buildAnalysis(frames, dt, w, h) {
 
   return {
     framing: { handsOut: handsOut >= 2 },
+    handedMismatch: (() => { const hs = M.slice(takeaway, top + 1).map(m => m?.handSway).filter(v => v != null); return hs.length > 3 && handsWentWrongWay(Math.max(...hs), Math.min(...hs)); })(),
     ok: true, dt, frames, M, baseline: base, turnSign: base.turnSign,
     shoulderWidth: Math.abs(base.shW) / base.torsoPx,
     phases: { address, takeaway, ...(bch != null ? { bch } : {}), top, transition, impact, finish },
@@ -1125,6 +1171,7 @@ function renderSummary() {
   const peaks = a.seq.map(s => `${s.name} ${Math.round(s.v * slow)}°/s`).join(", ");
   const profile = a.shoulderWidth < 0.55;
   $("summaryNote").textContent =
+    (handedNote ? `⚠ ${handedNote} ` : "") +
     `Turns: − = backswing, + = open toward target. Sway: + = toward target. Thrust: + = toward the ball. Lift: + = up. Distances are approximate inches. ` +
     `BCH is the frame where the club is level going back, found from hand height. ` +
     `Peak rotation speeds: ${peaks}. Ideal sequence is Pelvis → Chest → Arms` +
@@ -1220,7 +1267,7 @@ function coachStep(res, w, h, now) {
 
   if (c.state === "waiting") {
     const visible = [11, 12, 23, 24, 27, 28].every(i => (lm[i].visibility ?? 1) >= 0.5);
-    c.buf.push({ t: now, hx, hy, ok: visible, hr: m.hipTurnRaw, sr: m.shoulderTurnRaw });
+    c.buf.push({ t: now, hx, hy, ok: visible, hr: m.hipTurnRaw, sr: m.shoulderTurnRaw, lp: m.legPx });
     while (c.buf.length && now - c.buf[0].t > 900) c.buf.shift();
     const still = c.buf.length > 5 && now - c.buf[0].t >= 800 && c.buf.every(e => e.ok) && range(c.buf, "hx") <= 0.06 * T && range(c.buf, "hy") <= 0.06 * T && hy >= 0.05 * T;
     if (still) {
@@ -1235,6 +1282,7 @@ function coachStep(res, w, h, now) {
       // How square you are to the camera, from the whole still period rather than one frame.
       const mid = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
       b.hipSq = mid(c.buf.map(e => squareOffset(e.hr))); b.shSq = mid(c.buf.map(e => squareOffset(e.sr)));
+      b.inPerPx = scaleFromLegs(c.buf.map(e => e.lp)) ?? b.inPerPx;
       c.cam = { hip: b.hipSq, sh: b.shSq, off: Math.abs(b.hipSq) > SQUARE_LIMIT.hp || Math.abs(b.shSq) > SQUARE_LIMIT.sh };
       baseline = b;
       Object.assign(c, { state: "ready", addr: { hx, hy, T, mx: m.midHip.x, my: m.midHip.y }, buf: [] });
@@ -1256,7 +1304,7 @@ function coachStep(res, w, h, now) {
       return;
     }
     if (Math.hypot(hx - c.addr.hx, hy - c.addr.hy) > 0.10 * c.addr.T) {
-      Object.assign(c, { state: "back", start: now, minHy: hy, shPeak: 0, hpPeak: 0, hitSh: false, hitHp: false, shRun: 0, hpRun: 0, shVals: [], hpVals: [], frames: 0, glitch: 0, lastS: 0, lastP: 0, lastGoodT: now });
+      Object.assign(c, { state: "back", start: now, minHy: hy, shPeak: 0, hpPeak: 0, hitSh: false, hitHp: false, shRun: 0, hpRun: 0, shVals: [], hpVals: [], frames: 0, glitch: 0, lastS: 0, lastP: 0, lastGoodT: now, hsMax: 0, hsMin: 0 });
       coachLog("takeaway");
       coachUI(true);
     }
@@ -1280,12 +1328,18 @@ function coachStep(res, w, h, now) {
       if (!c.hitSh && c.shRun >= 2) { c.hitSh = true; ding(880); coachLog("ding:shoulder"); }
       if (!c.hitHp && c.hpRun >= 2) { c.hitHp = true; ding(1175); coachLog("ding:pelvis"); }
     } else c.glitch++;
+    if (m.handSway != null) { c.hsMax = Math.max(c.hsMax, m.handSway); c.hsMin = Math.min(c.hsMin, m.handSway); }
     c.minHy = Math.min(c.minHy, hy);
     if (hy - c.minHy > 0.15 * c.addr.T && now - c.start > 250) {
       // Hands have started back down: that's the top, if the hands went up like a real backswing and the body was tracked.
       const rise = (c.addr.hy - c.minHy) / c.addr.T;
       if (rise < 0.8) { ignore("small", "Not counted: your hands didn't rise like a backswing"); return; }
       if (c.glitch > 0.3 * c.frames || c.frames < 5) { ignore("untracked", "Not counted: tracking was unreliable. Keep your whole body in frame with good light"); return; }
+      if (handsWentWrongWay(c.hsMax, c.hsMin)) {
+        const side = flipHandedness();
+        ignore("handedness", `Switched to ${side}-handed: your hands went back toward the target. Stand still to re-arm and swing again`);
+        return;
+      }
       const hit = c.hitSh && c.hitHp;
       c.last = { sh: c.shPeak, hp: c.hpPeak, hitSh: c.hitSh, hitHp: c.hitHp, hit };
       c.hist.push(c.last); if (c.hist.length > 10) c.hist.shift();
@@ -1314,7 +1368,7 @@ function coachStep(res, w, h, now) {
 }
 
 function saveCoachSettings() {
-  try { localStorage.setItem("golfSwingCoach", JSON.stringify({ on: coachOn, sh: $("shTarget").value, hp: $("hpTarget").value, speak: $("speakResult").checked })); } catch { /* optional */ }
+  try { localStorage.setItem("golfSwingCoach", JSON.stringify({ on: coachOn, sh: $("shTarget").value, hp: $("hpTarget").value, speak: $("speakResult").checked, height: $("heightIn").value, hand: $("handed").value })); } catch { /* optional */ }
 }
 
 // The turn targets also color the swing summary.
@@ -1351,10 +1405,12 @@ function beep(freq, dur) {
 $("btnCamera").onclick = () => startCamera($("cameraSelect").value || undefined);
 $("cameraSelect").onchange = e => startCamera(e.target.value);
 $("model").onchange = e => loadModels(e.target.value);
-$("handed").onchange = () => { if (mode === "playback") analyzeSwing(); else coachReset(); };   // handedness decides lead and trail, so re-run the analysis
+$("handed").onchange = () => { handedNote = ""; saveCoachSettings(); if (mode === "playback") analyzeSwing(); else coachReset(); };   // handedness decides lead and trail, so re-run the analysis
 $("btnCoach").onclick = () => { coachOn = !coachOn; saveCoachSettings(); coachReset(); };
 $("shTarget").onchange = $("hpTarget").onchange = () => { applyTurnTargets(); saveCoachSettings(); coachUI(true); };
 $("speakResult").onchange = saveCoachSettings;
+// A new height changes every inch value, so recorded clips are re-analyzed and the coach re-arms.
+$("heightIn").onchange = () => { saveCoachSettings(); if (mode === "playback") analyzeSwing(); else coachReset(); };
 $("mirror").onchange = () => { if (mode === "playback") processPlaybackFrame(); };
 $("showPath").onchange = () => { if (mode === "playback") processPlaybackFrame(); };
 $("btnRecord").onclick = recordClip;
@@ -1371,7 +1427,7 @@ $("btnStepBack").onclick = () => stepFrame(-1);
 $("btnStepFwd").onclick = () => stepFrame(1);
 $("speed").onchange = e => { pbVideo.playbackRate = +e.target.value; };
 $("seek").oninput = e => { if (!isFinite(pbVideo.duration) || analyzing) return; pbVideo.pause(); pbVideo.currentTime = e.target.value / 1000 * pbVideo.duration; };
-$("btnAnalyze").onclick = analyzeSwing;
+$("btnAnalyze").onclick = () => analyzeSwing();
 $("slowmo").onchange = () => { if (analysis) renderSummary(); };
 document.addEventListener("click", e => { const b = e.target.closest("[data-phase]"); if (b) jumpToPhase(b.dataset.phase); });
 document.addEventListener("keydown", e => {
@@ -1390,6 +1446,8 @@ try {
   if (s.sh) $("shTarget").value = s.sh;
   if (s.hp) $("hpTarget").value = s.hp;
   if (s.speak === false) $("speakResult").checked = false;
+  if (s.height) $("heightIn").value = s.height;
+  if (s.hand === "L" || s.hand === "R") $("handed").value = s.hand;
   coachOn = !!s.on;
 } catch { /* settings are optional */ }
 applyTurnTargets();

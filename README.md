@@ -55,7 +55,7 @@ Sway and lift appear once a swing has been analyzed, because they are measured f
 | Arms and legs | Lead and trail elbow, lead and trail knee |
 | Posture | Spine tilt, shoulder tilt, hip tilt |
 | Turn | Chest turn, pelvis turn, X-factor, max backswing turn |
-| Sway, thrust, and lift | Chest, pelvis, and head sway since address on a face-on clip; pelvis thrust (toward or away from the ball) on a down-the-line clip; lift on either (approximate inches) |
+| Sway, thrust, and lift | Chest, pelvis, head, and mid-hand sway since address on a face-on clip; pelvis thrust (toward or away from the ball) on a down-the-line clip; lift, including mid-hand lift, on either (inches) |
 | Timing | Backswing time, downswing time, tempo ratio, kinematic sequence |
 
 Turn and sway numbers are designed for a face-on camera and are estimates. Pelvis thrust needs a down-the-line camera, because a face-on camera can't see movement toward the ball, so measuring all five training targets takes one face-on clip and one down-the-line clip. Phase detection works on both views. At 30 fps, downswing timing and the kinematic sequence are coarse; 60 fps or slow motion helps.
@@ -75,8 +75,22 @@ The swing summary colors each value: green is in target, amber is close, and red
 | Pelvic turn at Top | 45° or more |
 | Shoulder turn at Top | 90° or more |
 | Pelvic thrust at Top | +1 in to −0.5 in (+ is toward the ball) |
+| Mid-hand sway at BCH | −23 in to −28 in (away from the target) |
+| Mid-hand lift at Top | 44 in or more (height the hands have gained since address) |
+
+**Mid-hand** is the point halfway between your two wrists. Sway and lift are measured from where it was at address.
 
 The max backswing chest and pelvis turn use the same 90°+ and 45°+ targets.
+
+## Inches and your height
+
+Sway, lift, and mid-hand numbers are in inches. Set **Your height** under **⚙ Settings** (it starts at 69 in). The app turns pixels into inches using your leg length, which is about half of standing height and doesn't shrink when you bend forward at address. On a 5'9" test clip, the pose model's own body size read about 9% low, while the leg-based scale agreed with a second height-based check. Expect inch values to be good to roughly 5–10%.
+
+Mid-hand lift at Top needs your hands inside the frame at the top of the swing. If they leave the picture, the app shows a warning and doesn't color those numbers. Mid-hand sway at BCH depends on where the app finds BCH, so one or two frames of timing can move it by a few inches.
+
+## Left-handed golfers and mirrored cameras
+
+A backswing always moves your hands away from the target. If the app sees them go toward it, the **Golfer** setting has lead and trail swapped, either because you swing left-handed or because your webcam feed is already mirrored. The app switches the setting and says so in the summary (or the coach box), and it remembers your choice on that device. Use the **Golfer** menu to switch it back.
 
 **Other rows** use published tour ranges:
 
