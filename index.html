@@ -304,8 +304,8 @@ function computeMetrics(lm, wl, w, h) {
     if (ok(nose)) m.headVert = -(nose.y - baseline.nose.y) * k;
     if (ok(ls, ts)) m.chestLift = -(midSh.y - baseline.midSh.y) * k;
     if (ok(lh, th)) m.hipLift = -(midHip.y - baseline.midHip.y) * k;
-    // Mid-hand: the point halfway between the two wrists.
-    if (ok(lw, tw) && baseline.hands) {
+    // Mid-hand: the point halfway between the two wrists. Held together on a club at address, the wrists are often less certain than the rest of the body, so this uses a lower confidence bar.
+    if (lw.v >= HAND_VIS && tw.v >= HAND_VIS && baseline.hands) {
       m.handLift = -((lw.y + tw.y) / 2 - baseline.hands.y) * k;
       if (!baseline.profile) m.handSway = ((lw.x + tw.x) / 2 - baseline.hands.x) * k * d;
     }
@@ -325,6 +325,15 @@ function computeMetrics(lm, wl, w, h) {
 // which stays the same when you bend forward at address. A torso-based scale shrinks with the bend. Without a height, it falls back to
 // the pose model's own body size, which read about 9% low on a 5'9" test.
 const LEG_FRACTION = 0.50;
+const HAND_VIS = 0.2;
+// Median hand position over a still period, so one noisy frame can't set the starting point.
+function handsFrom(list) {
+  const pts = list.filter(e => e && e.v >= HAND_VIS).sort((a, b) => a.y - b.y);
+  if (pts.length < 3) return null;
+  const mx = pts.map(e => e.x).sort((a, b) => a - b), my = pts.map(e => e.y);
+  return { x: mx[Math.floor(mx.length / 2)], y: my[Math.floor(my.length / 2)] };
+}
+const handPt = m => ({ x: (m.lw.x + m.tw.x) / 2, y: (m.lw.y + m.tw.y) / 2, v: Math.min(m.lw.v, m.tw.v) });
 const heightIn = () => { const v = +$("heightIn").value; return v >= 48 && v <= 90 ? v : 0; };
 function scaleFromLegs(legPxList) {
   const h = heightIn(), px = legPxList.filter(v => v > 0).sort((a, b) => a - b);
@@ -334,7 +343,7 @@ function scaleFromLegs(legPxList) {
 function makeBaseline(m) {
   return {
     nose: { ...m.nose }, midHip: { ...m.midHip }, midSh: { ...m.midSh },
-    hands: m.lw.v >= VIS && m.tw.v >= VIS ? { x: (m.lw.x + m.tw.x) / 2, y: (m.lw.y + m.tw.y) / 2 } : null,
+    hands: m.lw.v >= HAND_VIS && m.tw.v >= HAND_VIS ? { x: (m.lw.x + m.tw.x) / 2, y: (m.lw.y + m.tw.y) / 2 } : null,
     inPerPx: scaleFromLegs([m.legPx]) ?? (m.worldTorso * 39.37) / m.torsoPx,
     leadDir: m.leadDir,
     headR: Math.max(m.headSize * 1.4, m.torsoPx * 0.2),
@@ -1083,6 +1092,7 @@ function buildAnalysis(frames, dt, w, h) {
     base.hipSq = midOf(still.map(mm => squareOffset(mm.hipTurnRaw))); base.shSq = midOf(still.map(mm => squareOffset(mm.shoulderTurnRaw)));
     // Scale from the whole still period rather than one frame, so one noisy leg reading can't shift every inch value.
     base.inPerPx = scaleFromLegs(still.map(mm => mm.legPx)) ?? base.inPerPx;
+    base.hands = handsFrom(still.map(handPt)) ?? base.hands;
   }
   const mTop = metricsAt(top, base);
   base.turnSign = mTop && mTop.shoulderTurnSigned > 0 ? -1 : 1;
@@ -1251,7 +1261,8 @@ function coachUI(force = false) {
   const dots = c.hist.map(h => `<span class="${h.hit ? "hit" : "miss"}">●</span>`).join("");
   const score = c.hist.length ? `${c.hist.filter(h => h.hit).length} of ${c.hist.length}` : "";
   const camLine = c.cam ? `<div class="ccam ${c.cam.off ? "miss" : ""}"><small>Camera offset: hips ${Math.round(Math.abs(c.cam.hip))}°, shoulders ${Math.round(Math.abs(c.cam.sh))}°${c.cam.off ? ". Not square, so turn uses the 3D estimate. Aim the camera at your chest for best accuracy" : ""}</small></div>` : "";
-  $("coachBox").innerHTML = `<div class="cstate">${state}</div>${rows}${camLine}${dots ? `<div class="dots">${dots} <small>${score}</small></div>` : ""}`;
+  const handsLine = c.cam?.noHands ? `<div class="ccam miss"><small>Your hands weren't visible at address, so mid-hand numbers will stay blank. Make sure the camera can see your hands, then re-arm</small></div>` : "";
+  $("coachBox").innerHTML = `<div class="cstate">${state}</div>${rows}${camLine}${handsLine}${dots ? `<div class="dots">${dots} <small>${score}</small></div>` : ""}`;
 }
 
 function coachStep(res, w, h, now) {
@@ -1267,7 +1278,7 @@ function coachStep(res, w, h, now) {
 
   if (c.state === "waiting") {
     const visible = [11, 12, 23, 24, 27, 28].every(i => (lm[i].visibility ?? 1) >= 0.5);
-    c.buf.push({ t: now, hx, hy, ok: visible, hr: m.hipTurnRaw, sr: m.shoulderTurnRaw, lp: m.legPx });
+    c.buf.push({ t: now, hx, hy, ok: visible, hr: m.hipTurnRaw, sr: m.shoulderTurnRaw, lp: m.legPx, hp: handPt(m) });
     while (c.buf.length && now - c.buf[0].t > 900) c.buf.shift();
     const still = c.buf.length > 5 && now - c.buf[0].t >= 800 && c.buf.every(e => e.ok) && range(c.buf, "hx") <= 0.06 * T && range(c.buf, "hy") <= 0.06 * T && hy >= 0.05 * T;
     if (still) {
@@ -1283,7 +1294,8 @@ function coachStep(res, w, h, now) {
       const mid = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
       b.hipSq = mid(c.buf.map(e => squareOffset(e.hr))); b.shSq = mid(c.buf.map(e => squareOffset(e.sr)));
       b.inPerPx = scaleFromLegs(c.buf.map(e => e.lp)) ?? b.inPerPx;
-      c.cam = { hip: b.hipSq, sh: b.shSq, off: Math.abs(b.hipSq) > SQUARE_LIMIT.hp || Math.abs(b.shSq) > SQUARE_LIMIT.sh };
+      b.hands = handsFrom(c.buf.map(e => e.hp)) ?? b.hands;
+      c.cam = { hip: b.hipSq, sh: b.shSq, off: Math.abs(b.hipSq) > SQUARE_LIMIT.hp || Math.abs(b.shSq) > SQUARE_LIMIT.sh, noHands: !b.hands };
       baseline = b;
       Object.assign(c, { state: "ready", addr: { hx, hy, T, mx: m.midHip.x, my: m.midHip.y }, buf: [] });
       tone(520, 0.12, "sine", 0.2);
